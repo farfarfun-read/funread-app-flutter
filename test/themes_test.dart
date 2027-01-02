@@ -58,18 +58,51 @@ void main() {
             const {'text': 0xff222222, 'background': 0xfff6f7fb},
             '书源管理', '新建、导入、编辑或管理书源', () => taps++, leading: const Icon(Icons.book),
           ),
+          preferenceRow(
+            const {'text': 0xff222222, 'background': 0xfff6f7fb},
+            'TXT 目录规则', '配置 TXT 目录规则', () {}, leading: const Icon(Icons.list),
+          ),
         ]))),
       ))));
       final title = tester.getRect(find.text('书源管理'));
       expect(title.left, 56);
+      expect(tester.widget<Text>(find.text('书源管理')).style!.fontSize, scale == 1 ? 16 : 21);
+      expect(tester.widget<Text>(find.text('配置 TXT 目录规则')).style!.fontSize, scale == 1 ? 13 : 17);
       expect(tester.getTopLeft(find.text('新建、导入、编辑或管理书源')).dy - title.bottom, 3);
-      final next = tester.getSize(find.byType(InkWell)).height;
+      final summary = tester.getSize(find.text('新建、导入、编辑或管理书源')).height;
+      expect(tester.getSize(find.text('配置 TXT 目录规则')).height, summary);
+      expect(summary, (scale * 13 * 1.5).roundToDouble());
+      final next = tester.getSize(find.byType(InkWell).first).height;
+      expect(tester.getSize(find.byType(InkWell).last).height, next);
       expect(next, greaterThan(height));
       height = next;
       await tester.tap(find.text('书源管理'));
       await tester.pumpAndSettle();
     }
     expect(taps, 2);
+  });
+
+  testWidgets('设置行复用日夜与禁用开关配色，选项保留 30dp 高和两侧间距', (tester) async {
+    for (final night in [false, true]) {
+      final colors = {'primary': 0xff101010, 'accent': 0xff006400, 'text': 0xff222222,
+        'background': night ? 0xff161b29 : 0xfff6f7fb};
+      await tester.pumpWidget(MaterialApp(home: ReaderTheme(config: colors, child: Material(child: ListView(children: [
+        preferenceSwitch(colors, '显示发现', '', false, (_) {}),
+        preferenceRow(colors, '语言', '', () {}, trailing: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8), child: preferenceValue(colors, '跟随系统'))),
+      ])))));
+      final theme = SwitchTheme.of(tester.element(find.byType(Switch)));
+      final thumb = theme.thumbColor!;
+      final track = theme.trackColor!;
+      const disabled = {WidgetState.disabled, WidgetState.selected};
+      expect(thumb.resolve({}), Color(night ? 0xffbdbdbd : 0xfffafafa));
+      expect(track.resolve({}), Color(night ? 0x4dffffff : 0x43000000));
+      expect(thumb.resolve({WidgetState.selected}), Color(night ? 0xff006e00 : 0xff006400));
+      expect(track.resolve({WidgetState.selected}), Color(night ? 0x80006e00 : 0x80006400));
+      expect(thumb.resolve(disabled), Color(night ? 0xff424242 : 0xffbdbdbd));
+      expect(track.resolve(disabled), Color(night ? 0x1affffff : 0x1f000000));
+      expect(tester.getSize(find.ancestor(of: find.text('语言'), matching: find.byType(InkWell))).height, 66);
+    }
   });
 
   testWidgets('设置开关可点文字或开关本身，禁用后保留说明且不能更改', (tester) async {
@@ -94,6 +127,21 @@ void main() {
     expect(tester.widget<Switch>(find.byType(Switch).at(1)).onChanged, isNull);
     expect(find.text('封面上显示作者'), findsOneWidget);
     expect(tester.getSize(find.ancestor(of: find.text('显示发现'), matching: find.byType(InkWell))).height, 63);
+  });
+
+  testWidgets('Web 服务地址长按打开操作菜单，不触发开关', (tester) async {
+    const url = 'http://192.168.0.20:1122';
+    var held = 0;
+    final changes = <bool>[];
+    await tester.pumpWidget(MaterialApp(home: Material(child: preferenceSwitch(
+      const {'background': 0xfff6f7fb, 'text': 0xff222222}, 'Web 服务', url, true, changes.add,
+      leading: const Icon(Icons.public), hold: () => held++,
+    ))));
+    await tester.longPress(find.text(url));
+    expect(held, 1);
+    expect(changes, isEmpty);
+    await tester.tap(find.text('Web 服务'));
+    expect(changes, [false]);
   });
 
   testWidgets('WebDav 英文目录与设备名不套用中文说明行高', (tester) async {

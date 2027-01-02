@@ -1,15 +1,26 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'dart:async';
 
+import 'app_labels.dart';
+import 'document.dart';
 import 'reader_theme.dart';
+import 'source_reader.dart' show DebugPage, SourceDebugRun, SourceRequestGroup;
+
+Future<void> showSourceText(BuildContext context, Map config, ValueChanged<String> link, String title, String text,
+    {bool markdown = false}) => readerTextDialog(context, config, title, text,
+      close: context.label('close', '关闭'),
+      link: markdown ? (_, url) async => link(url) : null,
+    );
 
 class SourceDebugScreen extends StatefulWidget {
   const SourceDebugScreen({
     super.key,
     required this.book,
     required this.keyword,
-    required this.choices,
+    this.choices = const {},
+    this.refresh,
     required this.run,
     required this.scan,
     required this.link,
@@ -17,7 +28,8 @@ class SourceDebugScreen extends StatefulWidget {
   final bool book;
   final String keyword;
   final Map<String, String> choices;
-  final Stream<String> Function(String key, bool raw) run;
+  final Future<Map<String, String>> Function()? refresh;
+  final Stream<String> Function(String key, bool raw, SourceDebugRun capture) run;
   final Future<String?> Function() scan;
   final ValueChanged<String> link;
 
@@ -28,6 +40,8 @@ class SourceDebugScreen extends StatefulWidget {
 class _SourceDebugScreenState extends State<SourceDebugScreen> {
   late Map _config;
   StreamSubscription<String>? _stream;
+  SourceDebugRun? _capture;
+  final _refreshes = SourceRequestGroup();
   int _run = 0;
 
   final _query = TextEditingController();
@@ -41,28 +55,63 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
     super.initState();
     _focus.addListener(() => setState(() => _state['help'] = _focus.hasFocus));
     _state.addAll({'keyword': widget.keyword, 'help': widget.book});
-    _setChoices([
-      for (final e in widget.choices.entries) [e.key, '${e.key}::${e.value}'],
-    ]);
+    _setChoices(widget.choices);
     if (!widget.book) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _submit('');
       });
+    } else if (widget.refresh != null) {
+      _refresh();
     }
   }
 
   @override
   void dispose() {
-    _stream?.cancel();
-    _run++;
+    _stop();
     _focus.dispose();
     _query.dispose();
     super.dispose();
   }
 
-  void _setChoices(List choices) {
+  void _setChoices(Map<String, String> options) {
+    final choices = [
+      for (final e in options.entries)
+        if (e.value.trim().isNotEmpty) [e.key, '${e.key}::${e.value}'],
+    ];
     _state['choices'] = choices;
     _explore = choices.isEmpty ? '系统::http://xxx' : choices.first[1];
+    if (_explore.startsWith('ERROR:')) _exploreError(options[choices.first[0]] ?? '');
+  }
+
+  void _exploreError(String text) {
+    _state['help'] = false;
+    _logs.add({'text': '获取发现出错\n$text', 'links': const []});
+  }
+
+  void _stop() {
+    _run++;
+    _refreshes.cancel();
+    _capture?.cancel();
+    _capture = null;
+    _stream?.cancel();
+    _stream = null;
+    _logs.clear();
+    _state['loading'] = false;
+  }
+
+  Future<void> _refresh() async {
+    _stop();
+    final request = _run;
+    setState(() {
+      _state['help'] = true;
+      _setChoices(const {});
+    });
+    try {
+      final choices = widget.refresh == null ? widget.choices : await _refreshes.run(widget.refresh!);
+      if (mounted && request == _run) setState(() => _setChoices(choices));
+    } catch (error) {
+      if (mounted && request == _run) setState(() => _exploreError('$error'));
+    }
   }
 
   void _submit(String key, {bool raw = false}) {
@@ -72,12 +121,12 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
       selection: TextSelection.collapsed(offset: key.length),
     );
     _focus.unfocus();
-    final request = ++_run;
-    _stream?.cancel();
+    _stop();
+    final request = _run;
+    final capture = _capture = SourceDebugRun();
     setState(() {
       _state['help'] = false;
       _state['loading'] = true;
-      _logs.clear();
     });
     void append(String text) {
       if (!mounted || request != _run) return;
@@ -88,7 +137,7 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
     }
 
     _stream = widget
-        .run(key, raw)
+        .run(key, raw, capture)
         .listen(
           append,
           onError: (Object error) => append('调试失败  $error'),
@@ -98,19 +147,19 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
         );
   }
 
-  Future<void> _action(String name) async {
-    if (name == 'scan') {
+  Future<void> _action(Object name) async {
+    if (name is DebugPage) {
+      await showSourceText(context, _config, widget.link, widget.book ? 'html' : 'Html', _capture?.pages[name] ?? '');
+    } else if (name == 'refresh') {
+      await _refresh();
+    } else if (name == 'help') {
+      final text = await rootBundle.loadString('android/app/src/main/assets/web/help/md/debugHelp.md');
+      if (mounted) await showSourceText(context, _config, widget.link, context.label('help', '帮助'), text, markdown: true);
+    } else if (name == 'scan') {
       final text = await widget.scan();
       if (text != null && mounted) _submit(text);
     } else if (name == 'clear') {
-      ++_run;
-      final stream = _stream;
-      _stream = null;
-      setState(() {
-        _logs.clear();
-        _state['loading'] = false;
-      });
-      await stream?.cancel();
+      setState(_stop);
     } else {
       _submit(_query.text.isEmpty ? widget.keyword : _query.text, raw: name == 'raw');
     }
@@ -135,6 +184,7 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
   }
 
   void _shortcut(String name, String label) {
+    if (name == 'explore' && label.startsWith('ERROR:')) return;
     final query = _query.text;
     switch (name) {
       case 'info':
@@ -225,9 +275,23 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
       'press': palette.primaryContainer.toARGB32(),
       'accent': palette.primary.toARGB32(),
       'labels': labels,
-      'hint': '关键字或地址',
+      'hint': context.label('search_book_key', '搜索书名、作者'),
     };
-    final actions = {'restart': '重新调试', 'raw': book ? '网页源码' : '列表源码', 'clear': '停止并清空'};
+    final actions = <Object, String>{
+      if (book) ...{
+        DebugPage.search: context.label('search_src', '搜索源码'),
+        DebugPage.book: context.label('boo_src', '书籍源码'),
+        DebugPage.toc: context.label('toc_src', '目录源码'),
+      } else DebugPage.list: context.label('list_src', '列表源码'),
+      DebugPage.content: context.label('content_src', '正文源码'),
+      if (book) ...{
+        'refresh': context.label('refresh_explore', '刷新发现'),
+        'help': context.label('help', '帮助'),
+      },
+      'restart': '重新调试',
+      if (book) 'raw': '网页源码',
+      'clear': '停止并清空',
+    };
     return Scaffold(
       backgroundColor: Color(config['background']),
       appBar: AppBar(
@@ -249,7 +313,7 @@ class _SourceDebugScreenState extends State<SourceDebugScreen> {
               onPressed: () => _action('scan'),
               icon: const Icon(Icons.qr_code_scanner),
             ),
-          PopupMenuButton<String>(
+          PopupMenuButton<Object>(
             tooltip: labels['more'],
             onSelected: _action,
             itemBuilder: (_) => [

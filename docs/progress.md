@@ -1,5 +1,75 @@
 # 迁移记录
 
+## 2026-12-30 独立版查词、朗读、恢复与后台进度
+
+以下结果分项记录。模拟器使用合成书籍和临时账号。仍有设备行为、书源兼容和画面差异，尚未验收整体对齐。
+
+| 版本和回放 | 检查结果 |
+| --- | --- |
+| `d745ffc9` [常规设备检查](https://github.com/farfarfun-read/funread-reader/actions/runs/52749336753/job/163264139891) 和 [双向恢复](https://github.com/farfarfun-read/funread-reader/actions/runs/52750062860/job/163264534949) | 分别通过 57 和 58 项。v1.3.1 从 Flutter 导出的 ZIP 恢复，检查 SQLite 中的旧版搜索与正文规则、禁用的封面规则和加密的服务器信息。后续[同机双向恢复](https://github.com/farfarfun-read/funread-reader/actions/runs/52760195725/job/163298747179)也通过。 |
+| `e3ba9cb7` [字典](https://github.com/farfarfun-read/funread-reader/actions/runs/52765485494/job/163316689342) 和 [设置](https://github.com/farfarfun-read/funread-reader/actions/runs/52765476761/job/163316658659) | 覆盖导入使用文件中的启用状态和顺序。双版查词只请求了两个启用的本地地址，自动查首项，切换标签后排除上一条释义。设置回放核对旧书源编辑、剪贴板粘贴与剪切，避免中文键盘改写网址。另见[两版查词原图](https://github.com/farfarfun-read/funread-dev/tree/7bd9cbd/docs/testing/funread-flutter/zh-CN/reading)。 |
+| `8d32e25a` [系统朗读](https://github.com/farfarfun-read/funread-reader/actions/runs/52762613265/job/163306951184) 及 `e3ba9cb7` [复验](https://github.com/farfarfun-read/funread-reader/actions/runs/52765489741/job/163316702732) | 本地静音语音服务连续从第 1 页读至第 4 页，核对暂停、定时、书架续播、两类通知、后台媒体键、按段和按章切换、合成错误恢复和停止。未检验实际语音质量。 |
+| `e3ba9cb7` [分析和 894 项测试](https://github.com/farfarfun-read/funread-reader/actions/runs/52764586583/job/163313651598) 与 [浏览器回放](https://github.com/farfarfun-read/funread-reader/actions/runs/52764586583/job/163316384461) | 包含书源、订阅源与 JSON 规则着色，以及快捷键窗口宽窄屏和焦点。客户端测试通过后，设备仍暴露出首次实体键翻页问题。 |
+| [Rust 规则导入](https://github.com/farfarfun-read/funread-app-engine/actions/runs/52761386553) 与 [语音策略](https://github.com/farfarfun-read/funread-app-engine/actions/runs/52765523109) | 字典和 TXT 规则覆盖导入与手工编辑分开处理。语音会话需要显式启用，校验音频类型和请求头。 |
+| `5749c607` [实体键](https://github.com/farfarfun-read/funread-reader/actions/runs/52768652376/job/163329797605)、[配置导入](https://github.com/farfarfun-read/funread-reader/actions/runs/52769463549/job/163330242715)、[漫画](https://github.com/farfarfun-read/funread-reader/actions/runs/52769468239/job/163330256111) 和 [朗读](https://github.com/farfarfun-read/funread-reader/actions/runs/52769472822/job/163330285674) | 首次关掉点击区域设置后，Flutter 的 PageDown 到第 2 页，PageUp 恢复第 1 页的正文原图。这轮随后误点了说明文字中的「朗读引擎」，未走完原版。独立的三项回放均成功，导入额外检查二级订阅链接、混合预览和取消删除。 |
+
+`52fa36b1` 按 `httpTtsVersion=6` 检查内置朗读引擎。早期 Flutter 安装没有版本标记，无法区分从未安装和主动删除了全部内置引擎。这两种情况都会补入百度、阿里云语音一次，保留自定义引擎。已有负编号引擎时保留当前列表和编辑，仅把与旧版默认配置一致的百度网址升级到 HTTPS。写入版本后，用户删除的引擎不会在重启时恢复。在线语音的登录、令牌过期和同源限制用模拟服务核对，没有发送实际账号或书籍。
+
+[Release WebDAV 回放](https://github.com/farfarfun-read/funread-reader/actions/runs/52759274053/job/163295578458)使用临时 HTTPS 证书和系统安全存储，验证新建、ETag 条件更新、云端进度确认与取消、漫画第二张图片上传索引 1。检查原图时发现，云端时间快一分钟时，跳至第 3 页后出现保存失败提示。另在日志发现外部文件和链接被重复路由。这轮仅证明协议和跳页行为，后续回放还需核对下一次保存、再次上传和强停重开。
+
+## 2026-12-30 独立版设备复验与恢复选项
+
+| 版本及回放 | 已核对的行为 |
+| --- | --- |
+| `405d748a` [在线正文](https://github.com/farfarfun-read/funread-reader/actions/runs/52731370169/job/163201490336) 与 `0247d7e1` [换源](https://github.com/farfarfun-read/funread-reader/actions/runs/52734620468/job/163212465759) | 同一回环书源的三段文字各含八个转义空格。两次回放中，刷新后和禁用章节地址、重开旧缓存后的截图各自逐像素一致。保留 SQLite 原缓存和手工编辑，未取得实际站点响应。删除换源候选时不再叠两层遮罩。 |
+| `8dbcdf18` [常规设备检查](https://github.com/farfarfun-read/funread-reader/actions/runs/52736265395/job/163220481590) 和 [双向恢复](https://github.com/farfarfun-read/funread-reader/actions/runs/52737062351/job/163220718861) | 分别通过 57 和 58 项。包括分享导入、局域网传书、归档错误、断网续读、漫画及音频书签。第二次另用 v1.3.1 读回分组、主动勾选的禁用封面规则和加密 WebDAV 服务器，未联系真实服务器。 |
+| `8dbcdf18` [漫画](https://github.com/farfarfun-read/funread-reader/actions/runs/52736263623/job/163220208065)、[阅读器](https://github.com/farfarfun-read/funread-reader/actions/runs/52737071579)、[显示](https://github.com/farfarfun-read/funread-reader/actions/runs/52737080938)、[设置](https://github.com/farfarfun-read/funread-reader/actions/runs/52737066982) 及 [导入](https://github.com/farfarfun-read/funread-reader/actions/runs/52737076061) | Android 全屏教学可能在读取像素前弹出。脚本仅关闭系统标识匹配的提示，先确认第二页及 100% 进度再长按。核对滤镜、原图、切章、重开及 SQLite 页码。两版漫画四张图均可读，原版额外请求两次。另回放 TXT、EPUB、PDF、系统字号、宽屏、夜间、七类导入与个人设置。 |
+| `d7968656` [839 项客户端测试](https://github.com/farfarfun-read/funread-reader/actions/runs/52741118278/job/163234318109) 与 [Rust API](https://github.com/farfarfun-read/funread-app-engine/actions/runs/52738764988) | 接通原版八项恢复忽略设置。混合 ZIP 验证保留本机自定义字体、跳过本地书、继续合并网络书和独立朗读偏好。另测连续写入失败、旧索引、损坏字段和软链接。 |
+| `d7968656` [有声书](https://github.com/farfarfun-read/funread-reader/actions/runs/52743193067) 与 [文件书源](https://github.com/farfarfun-read/funread-reader/actions/runs/52743205280) | 两版有声书各只请求第一、二章一次，检查 90 分钟定时、拖到 01:00 及四种播放模式。文件书源检查重定向、重新选择、本地目录授权、下载和压缩包条目。 |
+
+上一批的 [54 dp 旧宿主行高断言](https://github.com/farfarfun-read/funread-reader/actions/runs/52733685973/job/163209303028) 与 [网页编辑器切换焦点](https://github.com/farfarfun-read/funread-reader/actions/runs/52733685973/job/163210977921) 失败，分别在 [820 项回归](https://github.com/farfarfun-read/funread-reader/actions/runs/52736263623/job/163218051532) 和 [浏览器回放](https://github.com/farfarfun-read/funread-reader/actions/runs/52736263623/job/163220208442) 通过。独立弹窗保留 56 dp 标题区，网页等待目标书源地址填入再校验完整 JSON。
+
+[离线系统语音首次回放](https://github.com/farfarfun-read/funread-reader/actions/runs/52743188076/job/163241302792) 从第 1 页跟到第 4 页，切到后台后系统未选中趣读处理暂停键。后续两轮已验证该按键。部分换源画面中原版已列出两条仍显示计数 0，Flutter 显示实际数量 2。有声书暂停瞬间的整秒显示也会随状态广播时机变化，书签仍以毫秒保存。界面字体、图标、帮助排版和不同设备的后台行为仍有差异。
+
+## 2026-12-30 在线缩进、阅读与媒体
+
+| 版本和验证入口 | 设备操作与结果 |
+| --- | --- |
+| `7cab7ebc` [在线正文和换源](https://github.com/farfarfun-read/funread-reader/actions/runs/52716859202/job/163152587561) | 测试站点三段正文各以八个转义空格开头。刷新、断网重开旧缓存的正文逐段相同，库中的旧文字保留，未重新请求该章。[两张截图](https://github.com/farfarfun-read/funread-dev/tree/ca1799a/docs/testing/funread-flutter/zh-CN/books#在线正文和旧缓存中的空格)仅状态栏有差别。另验证单章换源、编辑和冷启动。未获取真实站点响应。 |
+| `7cab7ebc` [文件书源](https://github.com/farfarfun-read/funread-reader/actions/runs/52716868336)、[配置导入](https://github.com/farfarfun-read/funread-reader/actions/runs/52716873014)和[个人设置](https://github.com/farfarfun-read/funread-reader/actions/runs/52716864127) | 双版检查下载选择、文件夹授权、压缩包选书、七类导入、管理页及设置。首页底栏图标多出的横线已消失，边缘像素仍有差别。 |
+| `4c97b221` [PDF](https://github.com/farfarfun-read/funread-reader/actions/runs/52715511872)和[阅读器](https://github.com/farfarfun-read/funread-reader/actions/runs/52715519199) | 第 12 页按分段索引 1、偏移 7 保存。自动备份等待五分钟后检查 ZIP 中的进度，排除原始 PDF 和私有路径。另对照 TXT、EPUB 和 PDF 阅读操作。 |
+| `5b3ec1d7` [漫画](https://github.com/farfarfun-read/funread-reader/actions/runs/52718780405)、[有声书](https://github.com/farfarfun-read/funread-reader/actions/runs/52719542667) | 漫画对照页脚、进度栏、选章保留菜单、收起后全屏与进度。两章各请求一次，该次仍有重复下载图片。有声书核对菜单、定时、播放模式、拖动、切章和停止。 |
+
+该次[分析和 754 项 Flutter 测试](https://github.com/farfarfun-read/funread-reader/actions/runs/52718780405/job/163159009084)通过。浏览器宽窄屏切换后的 JSON 点击位置在[第一次](https://github.com/farfarfun-read/funread-reader/actions/runs/52718781997/job/163161602947)和[第二次](https://github.com/farfarfun-read/funread-reader/actions/runs/52718780405/job/163161440709)检查均正确。[Rust API](https://github.com/farfarfun-read/funread-app-engine/actions/runs/52718348241)核对书源校验分组、响应时间、失败备注和并发修改保护。专项通过只说明列出的路径已验证。
+
+## 2026-12-30 独立版书源正文、文件与设置复验
+
+以下记录来自简体中文 Android 15 模拟器。每项只覆盖列出的操作，界面仍有字体、间距、遮罩及部分操作差异。
+
+| 回放版本和入口 | 已核对的结果 |
+| --- | --- |
+| `ecf2f470` [在线书源](https://github.com/farfarfun-read/funread-reader/actions/runs/52685425252) | 测试 HTTP 书源包含连续八个 `&amp;nbsp;`。换章、重开和强停冷启动后可读，检查正文及原缓存、单章替换和插图索引。未获取用户实际书源响应。 |
+| `ecf2f470` [备份双向恢复](https://github.com/farfarfun-read/funread-reader/actions/runs/52685428790) | 57 项设备检查通过。v1.3.1 读回分组、显式勾选的封面规则和加密 WebDAV 服务器，未连接真实服务器。 |
+| `76eeff67` [文件书源](https://github.com/farfarfun-read/funread-reader/actions/runs/52688022039) | 两版选取压缩包条目、保存、阅读及检查不支持的格式，核对请求顺序、文件字节和 710 b 大小，保留 11 组画面。 |
+| `76eeff67` [设置](https://github.com/farfarfun-read/funread-reader/actions/runs/52688018642) 和 [导入](https://github.com/farfarfun-read/funread-reader/actions/runs/52688025506) | 个人设置、封面规则、帮助、搜索失焦和规则菜单等 41 组画面，七类导入共 12 组画面。空白输入框在设备端检查可编辑节点，字段标签另在控件测试核验。 |
+| `a01c1aca` [欢迎图与显示模式](https://github.com/farfarfun-read/funread-reader/actions/runs/52688749309) | 在调试安装的外部和内部专属目录写入原版格式的样本，升级导入日夜封面和欢迎图，逐个比对四份文件。另对照夜间、1.3 倍字号和宽屏首页。未修改原版安装的数据。 |
+
+[Rust 进度同步](https://github.com/farfarfun-read/funread-app-engine/actions/runs/52686231195)区分拉取、双向同步和覆盖，校验目录、可见范围和并发更新。[本地书库](https://github.com/farfarfun-read/funread-app-engine/actions/runs/52687154948)保留 PDF 逐页目录，导入、重选与备份时转换书签。PDF 每段内的图片换行偏移另行核对。
+
+## 2026-12-30 独立版双版回放
+
+对照基准是 Android v1.3.1。下表对应 Flutter `6654b2c1`，设备使用简体中文。45 个 Activity 入口已找到对应实现。旧宿主的 497 项记录、测试用例数量和截图数量各有自己的范围，不能据此计算独立版的总完成率。
+
+| 实测范围 | 可复核结果 |
+| --- | --- |
+| [在线书源](https://github.com/farfarfun-read/funread-reader/actions/runs/52675954521) | 用回环 HTTP 书库验证搜索、详情、分组、试读、换源和单章替换。Flutter 另测 404 重试后返回空段及连续八个 `&amp;nbsp;`。换章、重开和强停冷启动均显示正文，SQLite 中的替换内容、原缓存及插图索引分别核对。未采集真实用户书源。 |
+| [文件书源](https://github.com/farfarfun-read/funread-reader/actions/runs/52675266350) | 两版按相同顺序请求文件，选择文件夹后复用探测结果，压缩包内选书后核对落盘字节。 |
+| [阅读器](https://github.com/farfarfun-read/funread-reader/actions/runs/52675950774) | 同一 TXT 验证正文、目录、选区、设置、纸张和字体等操作，保留 44 组原图。 |
+| [显示模式](https://github.com/farfarfun-read/funread-reader/actions/runs/52675957672) 和 [配置导入](https://github.com/farfarfun-read/funread-reader/actions/runs/52675961212) | 检查夜间、大字号、宽屏和七类导入的选择与取消。各页仍需逐项核对文字、布局、触控和动态状态。 |
+| [同机双向恢复](https://github.com/farfarfun-read/funread-reader/actions/runs/52675947394) | 原版读回 Flutter 生成的分组和用户明确勾选的加密 WebDAV 服务器，未连接服务器。该次整套检查有两处失败，分别为取色器无障碍区域高度为零、中文输入法输入全角分卷连字符。 |
+
+[Rust API 验证](https://github.com/farfarfun-read/funread-app-engine/actions/runs/52680040149)对应 `4682343`。本地书换在线源须确认类型变化，取消和事务失败保留原书及书签。音频章节时长与进度一起更新，不能改写本地 TXT 的字节范围。
+
 ## 2026-12-29 书源导入、搜索和阅读操作
 
 - [七类配置导入](https://github.com/farfarfun-read/funread-reader/actions/runs/52489140557)对照书源、订阅源、替换、TXT 目录、字典、在线朗读和主题的预览与取消。363 项测试通过。按原版透明入口、工具栏和分组布局调整了遮罩、选中项、分组输入和菜单。另见[大字体、宽屏、夜间与分组回放](https://github.com/farfarfun-read/funread-reader/actions/runs/52488740856)。

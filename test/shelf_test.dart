@@ -3,11 +3,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app/shelf.dart';
+import 'package:funread_app/library_backup.dart';
 
 import 'store.dart';
 import 'cover_fixture.dart';
 
 void main() {
+  test('原版可见标签位置往返，优先保留现有分组，失效位置和文件夹回退', () {
+    const groups = [{'groupId': -2}, {'groupId': 1}, {'groupId': -1}];
+    final options = androidSettings({'saveTabPosition': 1});
+    expect(visibleShelfGroup(groups, options), 1);
+    expect(androidConfig(options), contains('name="saveTabPosition" value="1"'));
+    expect(visibleShelfGroup(groups, {...options, 'group': -1}), -1);
+    expect(visibleShelfGroup(groups, {...options, 'group': 9, 'saveTabPosition': 3}), -2);
+    expect(visibleShelfGroup(groups, {...options, 'folders': true}), -100);
+    expect(visibleShelfGroup([], options), -1);
+    expect(portableSettings({'saveTabPosition': -1}), isEmpty);
+  });
+
   testWidgets('shelf reads and edits by identity, swipes tabs and enters folders', (tester) async {
     final handle = testStore('books', [
       [

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'book_info.dart' show BookLabels;
+import 'book_info.dart' show BookLabels, bookSecondary;
 import 'reader_theme.dart';
 import 'reader_cover.dart';
 
@@ -299,7 +299,8 @@ class _SearchScreenState extends State<SearchScreen> {
         child: Scaffold(
           backgroundColor: background,
           appBar: AppBar(
-            backgroundColor: primary, foregroundColor: fg, leading: BackButton(onPressed: _back),
+            backgroundColor: primary, foregroundColor: fg,
+            iconTheme: IconThemeData(color: fg.withValues(alpha: .7)), leading: BackButton(onPressed: _back),
             titleSpacing: 0,
             title: Container(
               height: 30, padding: const EdgeInsetsDirectional.only(start: 16, end: 12),
@@ -309,7 +310,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 Expanded(child: TextField(
                   focusNode: _focus, controller: _input, textInputAction: TextInputAction.search,
                   onChanged: _type, onSubmitted: (_) => _submit(),
-                  style: TextStyle(fontSize: 14, color: fg),
+                  style: TextStyle(fontSize: 14, color: fg, letterSpacing: 0),
                   cursorColor: fg, cursorWidth: 1,
                   decoration: InputDecoration(
                     isCollapsed: true, border: InputBorder.none,
@@ -324,7 +325,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     _focus.requestFocus();
                     _type('');
                   },
-                  icon: Icon(Icons.close, color: fg, size: 18),
+                  icon: Icon(Icons.close, color: fg, size: 24),
                 ),
                 if (_focus.hasFocus) IconButton(
                   tooltip: label('search'), padding: EdgeInsets.zero,
@@ -349,6 +350,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ])),
           floatingActionButton: _help || !(_loading || _more) ? null : FloatingActionButton(
             mini: true,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             backgroundColor: color('accent'),
             onPressed: _loading ? _stop : _next,
             child: Icon(_loading ? Icons.stop : Icons.play_arrow),
@@ -426,10 +428,11 @@ class SearchResultTile extends StatelessWidget {
   Widget build(BuildContext context) {
     Color color(String key) => Color(config[key]);
     final accent = color('accent');
-    final summary = TextStyle(color: Color(config['summary'] ?? config['secondary']), fontSize: 12, height: 1.5);
+    final summary = TextStyle(color: Color(config['summary'] ?? config['secondary']),
+      fontSize: 12, height: 1.5, letterSpacing: 0);
     final latest = (book['latest'] ?? '').toString();
     final kinds = book['kinds'] as List;
-    final lines = 4 - (latest.isEmpty ? 0 : 1) - (kinds.isEmpty ? 0 : 1);
+    final lines = 4 - (latest.isEmpty ? 0 : 1) - (kinds.isEmpty ? 0 : 2);
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -438,33 +441,33 @@ class SearchResultTile extends StatelessWidget {
           SizedBox(width: 80, height: 112, child: ClipRRect(borderRadius: BorderRadius.circular(8), child: cover)),
           const SizedBox(width: 8),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              SizedBox.square(dimension: 8, child: book['inShelf'] == true
-                  ? const Icon(Icons.circle, size: 8, color: Color(0xff43a047), semanticLabel: '已在书架') : null),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (book['inShelf'] == true) const Padding(padding: EdgeInsets.only(top: 8, right: 8),
+                child: Icon(Icons.circle, size: 8, color: Color(0xff43a047), semanticLabel: '已在书架')),
               Expanded(child: Text(book['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: color('text'), fontSize: 16, fontWeight: FontWeight.bold, height: 1.5))),
-              if (book['count'] != null) Container(
-                constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-                margin: const EdgeInsets.only(left: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(9)),
-                child: Text('${book['count']}', textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, color: accent.computeLuminance() > .22 ? Colors.black : Colors.white)),
-              ),
+                style: TextStyle(color: color('text'), fontSize: 16, fontWeight: FontWeight.bold, height: 1.5, letterSpacing: 0))),
             ]),
             const SizedBox(height: 4),
-            Padding(padding: EdgeInsets.only(right: book['count'] == null ? 0 : 28),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(book['by'], maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: color('secondary'), fontSize: 13, height: 1.5)),
-                if (kinds.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: BookLabels(kinds, accent)),
-                if (latest.isNotEmpty) Text(latest, style: summary, maxLines: 1, overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text(book['intro'], style: summary, maxLines: lines, overflow: TextOverflow.ellipsis),
-              ]),
-            ),
+            Text(book['by'], maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: bookSecondary(config), fontSize: 13, height: 1.5, letterSpacing: 0)),
+            if (kinds.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 2),
+              child: BookLabels(kinds, accent)),
+            if (latest.isNotEmpty) Text(latest, style: summary, maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 3),
+            Text(book['intro'], style: summary.copyWith(height: 14 / 12), maxLines: lines, overflow: TextOverflow.ellipsis),
           ])),
+          // The origin badge becomes invisible in discovery, but still reserves its width.
+          const SizedBox(width: 8),
+          if (book['count'] == null || book['count'] == 0)
+            const SizedBox(width: 18)
+          else Container(
+            constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(9)),
+            child: Text('${book['count']}', textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, height: 16 / 11, letterSpacing: 0,
+                color: accent.computeLuminance() > .22 ? Colors.black : Colors.white)),
+          ),
         ]),
       ),
     );

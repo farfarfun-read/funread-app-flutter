@@ -31,19 +31,21 @@ class _AboutScreenState extends State<AboutScreen> {
 
   Widget _card() {
     final accent = color('accent');
-    final onAccent = accent.computeLuminance() > .22 ? Colors.black : Colors.white;
+    final tint = accent.withValues(alpha: accent.a * color('pill').a);
+    final onAccent = Color.alphaBlend(tint, color('card')).computeLuminance() > .18 ? Colors.black : Colors.white;
     final String version = widget.config['version'];
     final name = label('name');
     final description = label('description');
     final start = description.indexOf(name);
     Widget pill(String text, bool primary) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
-      decoration: ShapeDecoration(shape: const StadiumBorder(), color: primary ? accent : color('pill')),
+      decoration: ShapeDecoration(shape: const StadiumBorder(), color: primary ? tint : color('pill')),
       child: Text(
         text,
         style: TextStyle(
           fontSize: 12,
           height: 1.4,
+          letterSpacing: 0,
           color: primary ? onAccent : color('secondary'),
           fontWeight: primary ? FontWeight.bold : FontWeight.normal,
         ),
@@ -55,7 +57,7 @@ class _AboutScreenState extends State<AboutScreen> {
       return Opacity(
         opacity: busy ? .65 : 1,
         child: Material(
-          color: update ? accent : color('pill'),
+          color: update ? tint : color('pill'),
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -66,13 +68,17 @@ class _AboutScreenState extends State<AboutScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (update) ...[Icon(Icons.update, color: onAccent, size: 24), const SizedBox(width: 6)],
+                  if (update) ...[
+                    ImageIcon(const AssetImage('assets/navigation/update.png'), color: onAccent, size: 24),
+                    const SizedBox(width: 6),
+                  ],
                   Flexible(
                     child: Text(
                       label(busy ? 'checking' : key),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
+                        letterSpacing: 0,
                         color: update ? onAccent : color('text'),
                         height: update ? null : 1.12,
                         fontWeight: update ? FontWeight.bold : FontWeight.normal,
@@ -97,17 +103,20 @@ class _AboutScreenState extends State<AboutScreen> {
       ),
       child: Column(
         children: [
-          ClipOval(
-            child: widget.config['icon'] == null
-                ? Image.asset('assets/image_funread.png', width: 68, height: 68, excludeFromSemantics: true)
-                : Image.memory(widget.config['icon'], width: 68, height: 68, excludeFromSemantics: true),
-          ),
-          const SizedBox(height: 12),
+          if (widget.config['icon'] == null)
+            ClipOval(child: Image.asset('assets/image_funread.png', width: 68, height: 68,
+                fit: BoxFit.cover, excludeFromSemantics: true))
+          else
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.memory(widget.config['icon'], width: 68, height: 68, fit: BoxFit.cover, excludeFromSemantics: true),
+            ),
+          const SizedBox(height: 11),
           Text(
             name,
-            style: TextStyle(fontSize: 21, height: 1.35, color: color('text'), fontWeight: FontWeight.bold),
+            style: TextStyle(fontSize: 21, height: 32 / 21, letterSpacing: 0, color: color('text'), fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 9),
           Wrap(
             spacing: 8,
             runSpacing: 4,
@@ -134,7 +143,8 @@ class _AboutScreenState extends State<AboutScreen> {
               ],
             ),
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, height: 1.95, letterSpacing: 0, color: color('secondary')),
+            textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false),
+            style: TextStyle(fontSize: 13, height: 2, letterSpacing: -.05, color: color('secondary')),
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -153,7 +163,7 @@ class _AboutScreenState extends State<AboutScreen> {
       return Semantics(
         header: true,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+          padding: const EdgeInsets.fromLTRB(16, 15, 16, 7),
           child: Text(
             row['title'],
             style: TextStyle(fontSize: 13, height: 1.4, fontWeight: FontWeight.bold, color: color('accent')),
@@ -161,33 +171,7 @@ class _AboutScreenState extends State<AboutScreen> {
         ),
       );
     }
-    return InkWell(
-      onTap: () => _invoke(row['key']),
-      child: Container(
-        alignment: AlignmentDirectional.centerStart,
-        constraints: const BoxConstraints(minHeight: 60),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              row['title'],
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, height: 1.5, letterSpacing: 0, color: color('text')),
-            ),
-            if (row['description'] != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Text(
-                  row['description'],
-                  style: TextStyle(fontSize: 13, height: 1.4, letterSpacing: 0, color: color('summary')),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+    return preferenceRow(widget.config, row['title'], row['description'] ?? '', () => _invoke(row['key']));
   }
 
   @override
@@ -205,7 +189,7 @@ class _AboutScreenState extends State<AboutScreen> {
             for (final key in ['share', 'scoring'])
               IconButton(
                 tooltip: label(key),
-                icon: Icon(key == 'share' ? Icons.share : Icons.star_outline),
+                icon: ImageIcon(AssetImage('assets/navigation/$key.png'), size: key == 'share' ? 20 : 24),
                 onPressed: () => _invoke(key),
               ),
           ],
@@ -229,13 +213,16 @@ class UpdatePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final labels = config['labels'];
     final accent = Color(config['accent']);
-    final onAccent = readerBrightness(accent) == Brightness.light ? Colors.black : Colors.white;
     final pill = Color(config['pill']);
+    final tint = accent.withValues(alpha: accent.a * pill.a);
+    final onAccent = Color.alphaBlend(tint, Color(config['background'])).computeLuminance() > .18
+        ? Colors.black : Colors.white;
+    final available = labels['now'] != null;
     void download() => open(true);
     Widget button(bool primary) => Flexible(
       child: Material(
         // Android tints the original pill with SRC_IN, preserving the drawable alpha.
-        color: primary ? accent.withValues(alpha: accent.a * pill.a) : pill,
+        color: primary ? tint : pill,
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: Semantics(
@@ -276,7 +263,7 @@ class UpdatePanel extends StatelessWidget {
                 elevation: 0,
                 title: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
                 actions: [
-                  Builder(
+                  if (available) Builder(
                     builder: (context) => TextButton(
                       onPressed: download,
                       style: TextButton.styleFrom(foregroundColor: Theme.of(context).appBarTheme.foregroundColor),
@@ -304,7 +291,7 @@ class UpdatePanel extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
-                children: [button(false), const SizedBox(width: 10), button(true)],
+                children: [button(false), if (available) ...[const SizedBox(width: 10), button(true)]],
               ),
             ),
           ],

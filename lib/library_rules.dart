@@ -1,24 +1,32 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'app_labels.dart';
+import 'document.dart' show readerTextDialog;
+import 'library_sources.dart' show openWeb;
 import 'reader_theme.dart';
 import 'share_json.dart';
 import 'selection_bar.dart';
+import 'slide_selection.dart';
 import 'keyboard_assists.dart';
 import 'rule_edit.dart';
 import 'source_fields.dart';
+import 'source_login.dart' show showSpeechLogin, manageSpeechLogin;
+import 'source_session.dart' show clearSpeechLogin;
 import 'source_groups.dart';
 import 'replace_edit.dart';
 
-Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map colors) async {
+Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map colors, {String? pattern, String scope = ''}) async {
   var changed = false;
   final editor = MaterialPageRoute<void>(
     builder: (route) => ReplaceEditPanel(
       base: row,
+      pattern: pattern ?? '',
+      regex: pattern == null,
+      scope: scope,
       keys: db.rules('keyboardAssists').then((rows) => rows.where((r) => r['type'] == 0).toList()),
       config: {
         ...colors,
@@ -62,6 +70,99 @@ Future<bool> editReplacement(BuildContext context, Library db, Map? row, Map col
   return changed;
 }
 
+Future<void> editSpeechEngine(BuildContext context, Library db, Map? row, Map colors,
+    {ValueChanged<Map>? onSaved}) async {
+  var current = row;
+  await Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (route) => SourceFieldsPanel(
+        original: row ?? const {},
+        rss: false,
+        speech: true,
+        colors: colors,
+        login: (engine) => showSpeechLogin(route, engine),
+        speechAction: (action) => manageSpeechLogin(route, current, action),
+        help: (_) async {
+          final text = await rootBundle.loadString('android/app/src/main/assets/web/help/md/httpTTSHelp.md');
+          if (!route.mounted) return;
+          final title = route.label('help', '帮助');
+          await readerTextDialog(route, colors, title, text, close: route.label('close', '关闭'),
+              link: (dialog, url) => openWeb(dialog, db, title, url));
+        },
+        persist: (draft, changed) async {
+          if (!changed && current != null) {
+            final rows = await db.speechEngines();
+            final old = current!;
+            if (!rows.any((r) => r['id'] == old['id'] && r['lastUpdateTime'] == old['lastUpdateTime'])) {
+              throw const FormatException('语音服务已变更，请重新打开');
+            }
+            return old;
+          }
+          if (draft['name'].trim().isEmpty || !draft['url'].startsWith('https://')) {
+            throw const FormatException('请填写名称和 HTTPS 语音地址');
+          }
+          for (final field in ['header', 'loginUi']) {
+            if (draft[field].trim().isEmpty) continue;
+            try {
+              final value = jsonDecode(draft[field]);
+              if (field == 'header' ? value is! Map : value is! List) throw const FormatException();
+            } on FormatException {
+              throw FormatException(field == 'header' ? '请求头必须为 JSON 对象' : '登录 UI 必须为 JSON 数组');
+            }
+          }
+          final saved = await db.saveSpeech(current, {
+            ...draft,
+            'contentType': draft['contentType'].isEmpty ? 'audio/mpeg' : draft['contentType'],
+            for (final field in ['header', 'loginUi', 'loginUrl', 'loginCheckJs', 'jsLib'])
+              if (draft[field].isEmpty) field: null,
+          });
+          final previous = current;
+          current = saved;
+          onSaved?.call(saved);
+          if (previous != null && (previous['loginUrl'] as String?)?.trim().isNotEmpty == true) {
+            await clearSpeechLogin(previous);
+          }
+          return saved;
+        },
+      ),
+    ),
+  );
+}
+
+// The reader also lists system packages and temporary voices. Only export
+// the database-backed engines, in the order displayed by HttpTTS.all.
+Widget speechEngineMenu(Library db, Map colors, FutureOr<List<Map>> engines, {
+  Future<void> Function(String)? importRules,
+}) => Builder(
+  builder: (context) => readerMenuButton<String>(
+    tooltip: context.label('more_options', '更多选项'),
+    alignToButton: true,
+    itemBuilder: (_) => [
+      for (final option in {
+        if (importRules != null) ...{
+          'defaults': context.label('import_default_rule', '导入默认规则'),
+          'file': context.label('import_local', '本地导入'),
+          'url': context.label('import_on_line', '网络导入'),
+        },
+        'export': context.label('export', '导出'),
+      }.entries)
+        readerMenuOption(Color(colors['text']), option.key, option.value),
+    ],
+    onSelected: (action) async {
+      try {
+        if (action != 'export') return await importRules!(action);
+        final rows = await db.publishedSources('httpTts', await engines);
+        if (!context.mounted) return;
+        final text = const JsonEncoder.withIndent('  ').convert(rows.map(speechEngineRecord).toList());
+        await exportJson(context, colors, speechEngineFile, utf8.encode(text));
+      } catch (error) {
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    },
+  ),
+);
+
 class LibraryRules extends StatefulWidget {
   const LibraryRules({super.key, required this.library, required this.colors, required this.importRules, required this.help, this.initialTab, this.selectedRule});
   final int? initialTab;
@@ -81,8 +182,12 @@ class _LibraryRulesState extends State<LibraryRules> {
   Library get db => widget.library;
   late int _tab = widget.initialTab ?? 0;
   final _filter = TextEditingController();
-  final _selected = <Map>{};
-  late String? _pattern = widget.selectedRule;
+  // Replacement IDs are integers, TXT IDs and dictionary names are strings.
+  final _selected = <Object>{};
+  bool _isSelected(Map row) => _selected.contains(row['id']);
+  int _generation = 0;
+  String? get _pattern => widget.selectedRule;
+  String? _chosenId;
 
   @override
   void dispose() {
@@ -95,8 +200,13 @@ class _LibraryRulesState extends State<LibraryRules> {
   List<Map>? _dragRows;
 
   Future<List<Map>> _load() async {
+    _generation++;
     if (_tab == 4) return db.speechEngines();
-    if (_tab != 0) return db.rules(_tables[_tab]);
+    if (_tab != 0) {
+      final rows = await db.rules(_tables[_tab]);
+      if (_pattern != null) _chosenId ??= rows.where((row) => row['rule'] == _pattern).firstOrNull?['id'];
+      return rows;
+    }
     if (widget.initialTab == null) return (await db.replacements()).cast<Map>();
     final query = _filter.text;
     final table = query == context.label('no_group', '未分组') ? 'ungrouped' : 'replace_rules';
@@ -106,7 +216,6 @@ class _LibraryRulesState extends State<LibraryRules> {
   }
 
   void _search() => setState(() {
-    _selected.clear();
     _dragRows = null;
     _rows = _load();
   });
@@ -115,12 +224,20 @@ class _LibraryRulesState extends State<LibraryRules> {
     final items = _dragRows;
     _dragRows = null;
     if (items == null || from == to) return;
+    final request = _rows;
     try {
-      await db.reorderReplacements(items, from, to);
+      if (_tab == 0) {
+        await db.reorderReplacements(items, from, to);
+      } else {
+        await db.reorderRules(_tab == 1, items, from, to, picker: _pattern != null);
+      }
     } catch (error) {
       _message(error);
     }
-    if (mounted) _search();
+    if (!mounted || _rows != request) return;
+    setState(() {
+      _rows = _load();
+    });
   }
 
   void _message(Object text) {
@@ -160,32 +277,7 @@ class _LibraryRulesState extends State<LibraryRules> {
       return;
     }
     final tab = _tab;
-    if (tab == 4) {
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => SourceFieldsPanel(
-            original: row ?? const {},
-            rss: false,
-            speech: true,
-            save: (draft) async {
-              if (draft['name'].trim().isEmpty || !draft['url'].startsWith('https://')) {
-                throw const FormatException('请填写名称和 HTTPS 语音地址');
-              }
-              if (draft['header'].trim().isNotEmpty && jsonDecode(draft['header']) is! Map) {
-                throw const FormatException('请求头必须为 JSON 对象');
-              }
-              await db.saveSpeech(row, {
-                ...draft,
-                'contentType': draft['contentType'].isEmpty ? 'audio/mpeg' : draft['contentType'],
-                'header': draft['header'].isEmpty ? null : draft['header'],
-              });
-            },
-          ),
-        ),
-      );
-      return;
-    }
+    if (tab == 4) return editSpeechEngine(context, db, row, widget.colors);
     if (tab == 3) {
       final draft = await _form(_tabs[tab], row, {'key': '按键文字', 'value': '插入内容'});
       if (draft == null) return;
@@ -269,9 +361,7 @@ class _LibraryRulesState extends State<LibraryRules> {
         case 'file' || 'url' || 'scan' || 'defaults':
           await widget.importRules(method, tab);
         case 'groups':
-          await Navigator.push<void>(context, MaterialPageRoute(
-            builder: (_) => SourceGroupsPanel(db: db, table: 'replace_rules'),
-          ));
+          await showSourceGroups(context, db, 'replace_rules', widget.colors);
         case 'edit':
           await _edit(row, index);
         case 'test':
@@ -289,32 +379,29 @@ class _LibraryRulesState extends State<LibraryRules> {
             ),
           );
         case 'copy':
+          final items = row == null ? await _rows : [row];
+          final published = tab == 4 ? (await db.publishedSources('httpTts', items)).map(speechEngineRecord).toList() : items;
           await Clipboard.setData(
-            ClipboardData(text: const JsonEncoder.withIndent('  ').convert(row ?? await _rows)),
+            ClipboardData(text: const JsonEncoder.withIndent('  ').convert(row == null ? published : published.single)),
           );
           _message('已复制');
         case 'top' || 'bottom':
-          await db.moveReplacements([row!], method == 'top');
+          if (tab == 1) {
+            await db.moveTocRule(row!, method == 'top');
+          } else {
+            await db.moveReplacements([row!], method == 'top');
+          }
         case 'delete' || 'switch':
-          if (method == 'delete' &&
-              await showDialog<bool>(
-                    context: context,
-                    builder: (dialog) => AlertDialog(
-                      content: Text('确认删除「${row?['name'] ?? row?['key']}」？'),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-                        TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('删除')),
-                      ],
-                    ),
-                  ) !=
-                  true) {
-            return;
+          if (method == 'delete') {
+            final confirmed = await confirmSelectionDelete(context, widget.colors, name: row?['name'] ?? row?['key']);
+            if (!confirmed || !mounted || tab != _tab) return;
           }
           final bool? enabled = method == 'delete' ? null : row![tab == 0 ? 'isEnabled' : 'enabled'] != true;
           if (tab == 0) {
             await db.changeReplacements([row!], enabled);
           } else if (tab == 4) {
             await db.deleteSpeech(row!);
+            if ((row['loginUrl'] as String?)?.trim().isNotEmpty == true) await clearSpeechLogin(row);
           } else if (tab == 3) {
             await db.editKey({'action': 'delete', 'index': index});
           } else {
@@ -323,7 +410,7 @@ class _LibraryRulesState extends State<LibraryRules> {
       }
       if (mounted && tab == _tab) {
         setState(() {
-          _selected.clear();
+          if (method == 'delete') _selected.remove(row?['id']);
           _rows = _load();
         });
       }
@@ -332,8 +419,7 @@ class _LibraryRulesState extends State<LibraryRules> {
     }
   }
 
-  Future<void> _batch(String action) async {
-    final rows = _selected.toList();
+  Future<void> _batch(String action, List<Map> rows) async {
     if (rows.isEmpty) return;
     try {
       if (action == 'export' || action == 'share' || action == 'copy') {
@@ -346,30 +432,16 @@ class _LibraryRulesState extends State<LibraryRules> {
           final name = ['exportReplaceRule.json', 'exportTxtTocRule.json', 'exportDictRule.json'][tab];
           if (!mounted || tab != _tab) return;
           if (action == 'share') {
-            await shareJson(name, bytes, '分享所选');
+            await shareJson(context, name, bytes, '分享所选');
           } else {
-            final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(
-              data: bytes, fileName: name, mimeTypesFilter: const ['application/json'],
-            ));
-            if (mounted && saved != null) _message('导出成功  $saved');
+            await exportJson(context, widget.colors, name, bytes);
           }
         }
         return;
       }
       final enabled = action == 'delete' ? null : action == 'enable';
-      if (enabled == null) {
-        final ok = await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: Text('删除选中的 ${rows.length} 条规则？'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('删除')),
-            ],
-          ),
-        );
-        if (ok != true || !mounted) return;
-      }
+      // DictRuleActivity deletes the checked rows directly. Single-row deletion always asks.
+      if (enabled == null && _tab != 2 && (!await confirmSelectionDelete(context, widget.colors) || !mounted)) return;
       if (action == 'top' || action == 'bottom') {
         await db.moveReplacements(rows, action == 'top', batch: true);
       } else if (_tab == 0) {
@@ -379,7 +451,7 @@ class _LibraryRulesState extends State<LibraryRules> {
       }
       if (mounted) {
         setState(() {
-          _selected.clear();
+          if (action == 'delete') _selected.removeAll(rows.map((row) => row['id']));
           _rows = _load();
         });
       }
@@ -389,13 +461,17 @@ class _LibraryRulesState extends State<LibraryRules> {
   }
 
   Widget _selection(List<Map> rows) {
-    final all = rows.isNotEmpty && _selected.length == rows.length;
+    final selected = rows.where(_isSelected).toList();
+    final all = rows.isNotEmpty && selected.length == rows.length;
     final menu = {
       'enable': context.label('enable_selection', '启用所选'),
       'disable': context.label('disable_selection', '禁用所选'),
       if (_tab == 0) 'top': context.label('selection_to_top', '置顶所选'),
       if (_tab == 0) 'bottom': context.label('selection_to_bottom', '置底所选'),
       'export': context.label('export_selection', '导出所选'),
+    };
+    final actions = {
+      ...menu,
       'share': '分享所选',
       'copy': all ? '复制全部' : '复制所选',
     };
@@ -406,36 +482,43 @@ class _LibraryRulesState extends State<LibraryRules> {
         'labels': {'inverse': context.label('revert_selection', '反选'), 'more': '批量操作'},
       },
       selection: {
-        'enabled': _selected.isNotEmpty, 'all': all, 'revision': _tab,
-        'count': selectionCount(context, _selected.length, rows.length),
+        'enabled': selected.isNotEmpty, 'all': all, 'revision': _generation,
+        'count': selectionCount(context, selected.length, rows.length),
       },
       mainLabel: context.label('delete', '删除'),
-      menu: menu.values.toList().asMap(),
+      menu: actions.values.toList().asMap(), moreFrom: menu.length,
       send: (action) {
         if (action == 'main') {
-          _batch('delete');
+          _batch('delete', selected);
           return;
         }
         setState(() {
-          final next = rows.where((r) => action == 'all' ? !all : !_selected.contains(r)).toList();
-          _selected..clear()..addAll(next);
+          for (final row in rows) {
+            if (action == 'all' ? !all : !_isSelected(row)) {
+              _selected.add(row['id']);
+            } else {
+              _selected.remove(row['id']);
+            }
+          }
         });
       },
-      onMenu: (action, tab) {
-        if (tab == _tab) _batch(menu.keys.elementAt(action));
+      onMenu: (action, revision) {
+        if (revision == _generation) _batch(actions.keys.elementAt(action), selected);
       },
     );
   }
 
+  void _toggle(Map row) {
+    if (_pattern != null) {
+      _chosenId = row['id'];
+    } else if (!_selected.add(row['id'])) {
+      _selected.remove(row['id']);
+    }
+  }
+
   Widget _rule(Map row, int i) {
     final group = _tab == 0 ? (row['group'] as String? ?? '').trim() : '';
-    void toggle() => setState(() {
-      if (_pattern != null) {
-        _pattern = row['rule'];
-      } else if (!_selected.add(row)) {
-        _selected.remove(row);
-      }
-    });
+    void toggle() => setState(() => _toggle(row));
     return InkWell(
       onTap: toggle,
       child: Padding(
@@ -446,25 +529,27 @@ class _LibraryRulesState extends State<LibraryRules> {
               onTap: toggle,
               child: Row(children: [
                 SizedBox(width: 32, height: 36, child: _pattern == null
-                    ? Checkbox(value: _selected.contains(row), onChanged: (_) => toggle())
+                    ? Checkbox(value: _isSelected(row), onChanged: (_) => toggle())
                     : Radio<Map>(value: row, activeColor: Color(widget.colors['accent']))),
                 Expanded(child: Text(group.isEmpty ? row['name'] : "${row['name']} ($group)", maxLines: _tab == 2 ? null : 1,
                     overflow: _tab != 2 && _pattern == null ? TextOverflow.ellipsis : TextOverflow.clip,
                     style: const TextStyle(fontSize: 14, letterSpacing: 0))),
               ]),
             ))),
-            SizedBox(width: 48, height: 36, child: Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
-              onChanged: (_) => _act('switch', row, i))),
-            IconButton(tooltip: context.label('edit', '编辑'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
-                icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
-                onPressed: () => _act('edit', row, i)),
-            if (_tab == 2 || _pattern != null)
-              IconButton(tooltip: context.label('delete', '删除'), constraints: const BoxConstraints.tightFor(width: 36, height: 36), padding: const EdgeInsets.all(6),
-                  icon: ImageIcon(AssetImage(_pattern == null
-                      ? 'assets/navigation/outline_delete.png' : 'assets/navigation/clear_all.png')),
-                  onPressed: () => _act('delete', row, i))
-            else
-              SizedBox.square(dimension: 36, child: _menu(row, i)),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child:
+              SizedBox(width: 48, height: 36, child: Switch(value: row[_tab == 0 ? 'isEnabled' : 'enabled'] == true,
+                onChanged: (_) => _act('switch', row, i)))),
+            SizedBox.square(dimension: 36, child: IconButton(
+              tooltip: context.label('edit', '编辑'), padding: const EdgeInsets.all(6),
+              icon: const ImageIcon(AssetImage('assets/navigation/edit.png')),
+              onPressed: () => _act('edit', row, i),
+            )),
+            SizedBox.square(dimension: 36, child: _tab == 2 || _pattern != null ? IconButton(
+              tooltip: context.label('delete', '删除'), padding: const EdgeInsets.all(6),
+              icon: ImageIcon(AssetImage(_pattern == null
+                  ? 'assets/navigation/outline_delete.png' : 'assets/navigation/clear_all.png')),
+              onPressed: () => _act('delete', row, i),
+            ) : _menu(row, i)),
           ])),
           if (_tab == 1)
             Text(row['example'] ?? '',
@@ -474,26 +559,42 @@ class _LibraryRulesState extends State<LibraryRules> {
     );
   }
 
-  Widget _menu(Map row, int i) => PopupMenuButton<String>(
-    padding: EdgeInsets.zero,
-    onSelected: (method) => _act(method, row, i),
-    itemBuilder: (_) => [
-      for (final entry in {
-        if (_tab == 0) ...{'test': '测试', 'top': '置顶', 'bottom': '置底'},
-        'copy': '复制', 'delete': '删除',
-      }.entries)
-        PopupMenuItem(value: entry.key, child: Text(entry.value)),
-    ],
-  );
+  Widget _menu(Map row, int i) {
+    final revision = _generation;
+    final menu = {
+      if (_tab == 0 || _tab == 1) ...{
+        'top': context.label('to_top', '置顶'),
+        'bottom': context.label('to_bottom', '置底'),
+      } else 'copy': '复制',
+      'delete': context.label('delete', '删除'),
+    };
+    return managementMenuButton<String>(
+      tooltip: context.label('more_menu', '更多选项'),
+      text: Color(widget.colors['text']),
+      menu: {
+        ...menu,
+        if (_tab == 0) 'test': context.label('test', '测试'),
+        if (_tab == 0 || (_tab == 1 && widget.initialTab == null)) 'copy': '复制',
+      },
+      moreFrom: menu.length,
+      onSelected: (method) {
+        if (revision == _generation) _act(method, row, i);
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final separate = widget.initialTab != null;
+    final toolbarIcon = Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7);
+    final menuText = Color(widget.colors['text']);
     return Scaffold(
     backgroundColor: Color(widget.colors['background']),
     appBar: AppBar(
+      leading: _pattern == null && separate && Navigator.canPop(context) ? BackButton(color: toolbarIcon) : null,
       automaticallyImplyLeading: _pattern == null,
       primary: _pattern == null,
+      elevation: _pattern == null ? null : 0,
       titleSpacing: separate && _tab == 0 ? 0 : null,
       title: !separate ? const Text('规则管理') : _tab == 0 ? ReaderSearchField(
         config: {...widget.colors, 'labels': {'clear': context.label('clear', '清空')}},
@@ -503,10 +604,9 @@ class _LibraryRulesState extends State<LibraryRules> {
       actions: [
         if (_tab == 0 && !separate) IconButton(tooltip: '分组管理', icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
             onPressed: () => _act('groups')),
-        if (_tab == 0 && separate) PopupMenuButton<String>(
+        if (_tab == 0 && separate) readerMenuButton<String>(
           icon: const ImageIcon(AssetImage('assets/navigation/groups.png')),
           tooltip: context.label('menu_action_group', '分组'),
-          menuPadding: EdgeInsets.zero,
           onSelected: (key) {
             if (key == 'manage') {
               _act('groups');
@@ -516,18 +616,20 @@ class _LibraryRulesState extends State<LibraryRules> {
             _search();
           },
           itemBuilder: (_) => [
-            PopupMenuItem(value: 'manage', child: Text(context.label('group_manage', '分组管理'))),
-            PopupMenuItem(value: context.label('no_group', '未分组'), child: Text(context.label('no_group', '未分组'))),
-            for (final name in _groups) PopupMenuItem(value: 'group:$name', child: Text(name)),
+            readerMenuOption(menuText, 'manage', context.label('group_manage', '分组管理')),
+            readerMenuOption(menuText, context.label('no_group', '未分组'), context.label('no_group', '未分组')),
+            for (final name in _groups) readerMenuOption(menuText, 'group:$name', name),
           ],
         ),
         if (_tab == 3) IconButton(tooltip: '按键排序', icon: const Icon(Icons.reorder), onPressed: _orderKeys),
         if (!separate || _tab != 0)
           IconButton(icon: const Icon(Icons.add), tooltip: '新建', onPressed: () => _act('edit')),
+        if (!separate && _tab == 4) speechEngineMenu(db, widget.colors, _rows, importRules: _act),
         if (!separate)
           IconButton(icon: const Icon(Icons.copy_all_outlined), tooltip: '复制全部', onPressed: () => _act('copy'))
         else
-          readerMenuButton<String>(
+          SizedBox(width: 40, child: readerMenuButton<String>(
+            icon: Transform.translate(offset: const Offset(-2, 0), child: Icon(Icons.more_vert, color: toolbarIcon)),
             tooltip: context.label('more_options', '更多选项'),
             onSelected: _act,
             itemBuilder: (_) => [
@@ -539,10 +641,10 @@ class _LibraryRulesState extends State<LibraryRules> {
                 if (_tab != 0) 'defaults': context.label('import_default_rule', '导入默认规则'),
                 'help': context.label('help', '帮助'),
               }.entries)
-                readerMenuOption(Color(widget.colors['text']), entry.key, entry.value,
+                readerMenuOption(menuText, entry.key, entry.value,
                     asset: switch (entry.key) {'edit' => 'add', 'help' => 'help', _ => 'import'}),
             ],
-          ),
+          )),
       ],
     ),
     body: SafeArea(
@@ -560,6 +662,7 @@ class _LibraryRulesState extends State<LibraryRules> {
                       label: Text(label),
                       selected: i == _tab,
                       onSelected: (_) => setState(() {
+                        if (_tab != i) _selected.clear();
                         _tab = i;
                         _rows = _load();
                       }),
@@ -578,38 +681,35 @@ class _LibraryRulesState extends State<LibraryRules> {
                 }
                 final rows = snapshot.requireData;
                 if (separate) {
-                  if (_tab == 0) {
-                    return Column(children: [
-                      Expanded(child: ReorderableListView.builder(
-                        buildDefaultDragHandles: false,
-                        itemCount: rows.length,
-                        onReorderStart: (_) => _dragRows = rows,
-                        onReorderItem: _reorder,
-                        itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
-                          key: ValueKey(rows[i]['id']), index: i,
-                          child: Column(children: [_rule(rows[i], i), const Divider(height: 1)]),
-                        ),
-                      )),
-                      _selection(rows),
-                    ]);
-                  }
-                  final list = ListView.separated(
-                    itemCount: rows.length,
-                    itemBuilder: (_, index) => _rule(rows[index], index),
-                    separatorBuilder: (_, _) => const Divider(height: 1),
+                  final list = SlideSelectionList(
+                    rows: rows, enabled: _pattern == null, isSelected: _isSelected,
+                    onToggle: (changes) => setState(() => changes.forEach(_toggle)),
+                    onReorderStart: (_) => _dragRows = rows,
+                    onReorderItem: _reorder,
+                    itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
+                      key: ValueKey(rows[i]['id']), index: i,
+                      child: Column(children: [_rule(rows[i], i), const ReaderDivider()]),
+                    ),
                   );
                   if (_pattern == null) return Column(children: [Expanded(child: list), _selection(rows)]);
-                  final chosen = rows.where((item) => item['rule'] == _pattern).firstOrNull;
+                  final chosen = rows.where((item) => item['id'] == _chosenId).firstOrNull;
+                  final action = TextButton.styleFrom(
+                    minimumSize: const Size(52, 44),
+                    padding: const EdgeInsets.all(12),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(fontSize: 14, height: 20 / 14, letterSpacing: 0),
+                  );
                   return Column(children: [
                     Expanded(child: RadioGroup<Map>(
-                      groupValue: chosen, onChanged: (row) => setState(() => _pattern = row?['rule'] ?? ''),
+                      groupValue: chosen, onChanged: (row) => setState(() => _chosenId = row?['id']),
                       child: list,
                     )),
                     Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                      TextButton(onPressed: () => Navigator.pop(context),
+                      TextButton(style: action, onPressed: () => Navigator.pop(context),
                           child: Text(context.label('cancel', '取消'),
                               style: TextStyle(color: Color(widget.colors['secondary'])))),
-                      TextButton(onPressed: chosen != null ? () => Navigator.pop(context, _pattern) : null,
+                      const SizedBox(width: 16),
+                      TextButton(style: action, onPressed: chosen != null ? () => Navigator.pop(context, chosen['rule']) : null,
                           child: Text(context.label('ok', '确认'))),
                       const SizedBox(width: 16),
                     ]),

@@ -26,6 +26,10 @@ Flutter 的 `api.rev` 固定 [嵌入式 Rust API](https://github.com/farfarfun-r
 
 [独立客户端入口对照](docs/pages.md)覆盖原版 45 个入口。[原版对照清单](docs/parity.md)保留旧宿主的验证证据，独立版本的各项行为仍需单独验收。
 
+在「订阅 → 更多选项 → 新建视频源」填写列表地址、列表规则、标题和链接，按需添加简介和封面。链接能直接播放时，留空「播放」中的规则。如果链接指向详情页，填写提取播放地址的规则，例如 `video@src`、`source@src` 或 `$.data.url`。无需写播放器页面。也可通过「网络导入」添加[公开短片示例](https://raw.githubusercontent.com/farfarfun-read/funread-reader/master/docs/video-source.json)。导出的 JSON 在 `ruleContent` 开头保留 `@video:` 标记，仅 Flutter 版识别。
+
+视频详情页支持暂停、拖动和全屏。完整接收且允许缓存的公开文件最多保留 24 小时，总量上限 512 MiB，可在详情单独删除或通过设置清理。HLS、DASH 仅在线播放。重播时列表、详情页和临时播放地址可能仍需联网。
+
 书源和订阅源支持 HTTP、HTTPS 和系统路由可达的本机、内网、VPN 地址。无需开启局域网 Web 服务。只导入可信来源，规则可向内网发请求，HTTP 内容也可能被读取或修改。应用保存的登录会话和登录表单限同源 HTTPS，WebDAV 和在线朗读仍要求 HTTPS。
 
 ## 局域网阅读
@@ -53,7 +57,7 @@ Android 包与浏览器对照共用一份 Flutter Web 产物。CanvasKit、中�
 
 小时版使用触发时的默认分支提交。每次重新发起 Verify 都分配新的 Android 版本号，便于覆盖安装。正式版和小时版合计保留最近 12 个已发布的 Release，按发布时间排序。上传后逐个核对三份 APK 和 SHA256SUMS.txt 的 SHA-256，核对成功才删除更早的 Release 及其附件。草稿不计入，Git 标签保留。仓库没有启用定时触发。
 
-`core_only` 单独执行 Flutter 分析和包含真实 API 的测试，`refresh_packages` 更新移动端和网页依赖锁文件。只修订设备脚本时，`device_apk_run` 可指定同分支通过验包的运行编号。复跑前会核对应用代码和资源未变更。设备报告包含截图和日志，模拟器使用 ARM64 二进制翻译，真机表现需单独验证。
+`core_only` 单独执行 Flutter 分析和包含真实 API 的测试，`refresh_packages` 更新移动端和网页依赖锁文件。只修订设备脚本时，`device_apk_run` 可指定同分支通过验包的运行编号。复跑前会核对应用代码和资源未变更。设备报告包含截图和日志。常规回放在 Android 15 模拟器上使用 ARM64 二进制翻译，`compat_check` 单独使用 Android 7.0 与 x86_64 Release 包检查最低版本。真机表现需要单独验证。
 
 ## 关于 farfarfun-read
 

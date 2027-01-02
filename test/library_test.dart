@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
@@ -13,6 +14,7 @@ import 'package:funread_app/library_sources.dart' show sourceImportLink;
 import 'package:funread_app/library_reader.dart';
 import 'package:funread_app/reading_settings.dart';
 import 'package:funread_app/source_reader.dart';
+import 'package:funread_app/transfer_locks.dart';
 
 Future<bool> stopFromWorker(String token) => Isolate.run(() => stopWebListeners(token));
 
@@ -28,6 +30,68 @@ void main() {
     addTearDown(() => temp.delete(recursive: true));
     return temp;
   }
+
+  test('旧版本机偏好迁移阅读记录排序、帮助状态与备份时间，忽略密码、隐私授权和文件删除开关', () async {
+    final data = await root();
+    final dir = await Directory('${data.path}/shared_prefs').create();
+    final local = File('${dir.path}/local.xml');
+    await local.writeAsString('''
+      <map>
+        <string name="password">private</string>
+        <int name="readRecordSort" value="2"/>
+        <boolean name="firstReadMenu" value="false"/>
+        <int name="readHelpVersion" value="1"/>
+        <boolean name="firstBackup" value="false"/>
+        <int name="webDavBookHelpVersion" value="1"/>
+        <int name="bookSourceHelpVersion" value="1"/>
+        <int name="ruleHelpVersion" value="1"/>
+        <long name="lastBackup" value="123456"/>
+        <boolean name="privacyPolicyOk" value="true"/>
+        <boolean name="deleteBookOriginal" value="true"/>
+      </map>
+    ''');
+    expect(await legacyLocalPreferences(data), {
+      'recordSort': 2, 'readHelp': true, 'readMenuHelp': true, 'lastBackup': 123456,
+      'backupHelpVersion': 1, 'bookSourceHelpVersion': 1, 'webDavBookHelpVersion': 1, 'ruleHelpVersion': 1,
+    });
+    await local.writeAsString('<map><int name="readRecordSort" value="8"/><long name="lastBackup" value="-1"/></map>');
+    expect(await legacyLocalPreferences(data), isEmpty);
+    await local.writeAsString('<map><broken');
+    expect(await legacyLocalPreferences(data), isEmpty);
+    final other = await local.rename('${dir.path}/other.xml');
+    await other.writeAsString('<map><int name="readRecordSort" value="1"/></map>');
+    await Link(local.path).create(other.path);
+    expect(await legacyLocalPreferences(data), isEmpty);
+  });
+
+  test('单条历史删除会核对使用次数和时间，保留已重新搜索的记录', () async {
+    final db = await open(await root());
+    await db.saveQuery('雪');
+    final old = (await db.history()).single;
+    await db.saveQuery('雪');
+    await db.saveQuery('山');
+    await db.deleteHistory(old);
+    final fresh = (await db.history(query: '雪')).single;
+    expect(fresh['usage'], 2);
+    await db.deleteHistory({...fresh, 'lastUseTime': 0});
+    expect(await db.history(), hasLength(2));
+    await db.deleteHistory(fresh);
+    expect((await db.history()).single['word'], '山');
+  });
+
+  test('自动清除过期数据只按开关移除一天前的换源候选，保留关键词', () async {
+    final db = await open(await root());
+    await db.importSources(false, false, [{'bookSourceUrl': 's', 'bookSourceName': '书源'}]);
+    final source = await db.source(false, 's');
+    await db.saveQuery('雪');
+    await db.cacheCandidates(source, '雪', [{'origin': 's', 'name': '雪', 'bookUrl': 'a'}]);
+    final later = DateTime.now().add(const Duration(hours: 25));
+    await db.clearExpired(later, search: false);
+    expect((await db.candidates('雪')).single['bookUrl'], 'a');
+    await db.clearExpired(later, search: true);
+    expect(await db.candidates('雪'), isEmpty);
+    expect((await db.history()).single['word'], '雪');
+  });
 
   test('bundled Android paper preserves day, night, typography and footer', () {
     final options = androidSettings({
@@ -79,10 +143,13 @@ void main() {
   test('原版自动换源和阅读菜单开关可在备份间往返', () {
     for (final enabled in [true, false]) {
       for (final key in ['autoChangeSource', 'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage',
-        'noAnimScrollPage', 'previewImageByClick', 'optimizeRender']) {
+        'noAnimScrollPage', 'previewImageByClick', 'optimizeRender', 'expandTextMenu', 'useZhLayout']) {
         final saved = androidSettings({key: enabled});
         expect(androidPreferences(androidConfig(saved))['readingStyle'][key], enabled);
       }
+      final mode = enabled ? 1 : 0;
+      final saved = androidSettings({'contentSelectSpeakMod': mode});
+      expect(androidPreferences(androidConfig(saved))['readingStyle']['contentSelectSpeakMod'], mode);
     }
   });
 
@@ -225,6 +292,8 @@ void main() {
       'barElevation': 6, 'transparentStatusBar': false, 'immNavigationBar': true, 'autoRefresh': true,
       'fontScale': 16, 'exportNoChapterName': true, 'exportUseReplace': false, 'precisionSearch': true,
       'useDefaultCover': true, 'coverShowName': false, 'coverShowAuthorN': false, 'recordLog': true,
+      'antiAlias': true, 'replaceEnableDefault': false, 'autoClearExpired': false, 'ignoreAudioFocus': true,
+      'mediaButtonOnExit': false, 'readAloudByMediaButton': true, 'pauseReadAloudWhilePhoneCalls': true,
     }));
     reopened.preferences(options);
     expect(reopened.precisionSearch, true);
@@ -233,6 +302,20 @@ void main() {
     expect(options['coverShowName'], false);
     expect(options['useDefaultCover'], true);
     expect(options['recordLog'], true);
+    expect(options['antiAlias'], true);
+    expect(reopened.replaceEnableDefault, false);
+    expect(options['autoClearExpired'], false);
+    expect(reopened.ignoreAudioFocus, true);
+    expect(reopened.pauseReadAloudWhilePhoneCalls, true);
+    expect(options['mediaButtonOnExit'], false);
+    expect(options['readAloudByMediaButton'], true);
+    for (final key in ['webServiceWakeLock', 'readAloudWakeLock', 'audioPlayWakeLock']) {
+      final xml = '<map><boolean name="$key" value="true" /></map>';
+      expect(androidPreferences(xml, local: true)[key], true);
+      expect(androidPreferences(xml), isNot(contains(key)));
+      expect(portableSettings({key: true}), isEmpty);
+      expect(androidConfig({key: true}), isNot(contains(key)));
+    }
     expect(options['fontScale'], 16);
     expect(options['barElevation'], 6);
     expect(options['transparentStatusBar'], false);
@@ -294,6 +377,76 @@ void main() {
     expect(await db.books(), isEmpty);
   });
 
+  test('全局净化开关控制无单书设置的正文、目录与导出，单书设置优先，图片书和本地 EPUB 默认关闭', () async {
+    expect(defaultBookReplacement({'type': 64}, true), isFalse);
+    expect(defaultBookReplacement({'origin': 'loc_book', 'originName': '书.EPUB'}, true), isFalse);
+    expect(defaultBookReplacement({'origin': 'https://example.org', 'bookUrl': 'a.epub'}, true), isTrue);
+    final folder = await root();
+    final db = await open(folder);
+    final file = File('${folder.path}/books/test/book.txt');
+    await file.create(recursive: true);
+    await file.writeAsString('第一章 雪\n雪花');
+    await db.importLocal(file.path, '山.txt');
+    final book = (await db.book(file.path))!;
+    final chapters = await db.directory(file.path);
+    await db.importRules('replaceRule', [
+      {'name': '测试', 'pattern': '雪', 'replacement': '雨', 'scopeContent': true,
+        'scopeTitle': true, 'isEnabled': true, 'isRegex': false},
+    ]);
+    Future<String> exported() async {
+      const uid = 'da2ae509-44fb-4e60-ac8d-636667d40244';
+      return File(await db.exportText(book, chapters, false, uid)).readAsString();
+    }
+    expect(await exported(), contains('雨花'));
+    db.preferences({'replaceEnableDefault': false});
+    expect((await db.filteredChapter(book, chapters.first, '雪花')).text, '雪花');
+    expect(await db.filtered(book, ['雪花'], title: true), ['雪花']);
+    expect(await exported(), contains('雪花'));
+    await db.bookReplace(book, true);
+    expect((await db.filteredChapter(book, chapters.first, '雪花')).text, '雨花');
+    expect(await db.filtered(book, ['雪花'], title: true), ['雨花']);
+    expect(await exported(), contains('雨花'));
+    db.preferences({'exportUseReplace': false, 'replaceEnableDefault': true});
+    expect(await exported(), contains('雪花'));
+  });
+
+  test('先识别重复章名再净化正文，搜索、重排、切换移除标题和插图沿用同一位置', () async {
+    final folder = await root();
+    final db = await open(folder);
+    final path = '${folder.path}/books/headings/book.txt';
+    final file = await File(path).create(recursive: true);
+    const original = '第一章\n甲😀\n广告甲。\n';
+    await file.writeAsString('$original第二章\n结局');
+    await db.importLocal(path, '山海.txt');
+    final book = (await db.book(path))!;
+    await db.importRules('replaceRule', [
+      {'name': '仅正文', 'pattern': '广告|第一章', 'replacement': '', 'scopeContent': true,
+        'scopeTitle': false, 'isEnabled': true, 'isRegex': true},
+      {'name': '仅标题', 'pattern': '第一章', 'replacement': '序言', 'scopeContent': false,
+        'scopeTitle': true, 'isEnabled': true, 'isRegex': false},
+    ]);
+    await db.bookReflow(book, true);
+    final directory = await db.directory(path);
+    final chapter = (await db.readingDirectory(book)).first;
+    expect(chapter['title'], '序言');
+    final result = await db.filteredChapter(book, chapter, original, anchors: [4, 7, 10, 12]);
+    expect(result.text, '第一章\n甲😀甲。\n');
+    expect(result.titleOffset, 4);
+    expect(result.anchors, [4, 7, 7, 9]);
+    expect(result.effective, hasLength(1));
+    expect(await chapterText(db, book, null, directory, 0), result.text);
+    expect(await chapterText(db, book, null, directory, 0, hideTitle: true), '甲😀甲。\n');
+    final rawSearch = await db.filteredChapter(book, chapter, original, useReplace: false);
+    expect(rawSearch.text, '第一章\n甲😀广告甲。\n');
+    expect(rawSearch.effective, isEmpty);
+    expect((await db.filteredChapter(book, directory.first, '序言\n甲😀')).titleOffset, 3);
+    await db.keepTitle(chapter, true);
+    final visible = await db.filteredChapter(book, chapter, original);
+    expect(visible.titleOffset, 0);
+    expect(visible.text, result.text);
+    expect(await db.localChapter(chapter), original);
+  });
+
   test('scoped edits change chapter rendering without rewriting raw text or other books', () async {
     final folder = await root();
     final db = await open(folder);
@@ -324,16 +477,29 @@ void main() {
     expect(filtered.text, '雪！');
     expect(filtered.effective, [4]);
     expect(filtered.titleOffset, isNull);
+    final illustrated = await db.filteredChapter(book, chapters.last, '雪😀雪\n雨', anchors: [0, 1, 3, 4, 4, 6]);
+    expect(illustrated.text, '雪！😀雪！\n雨！');
+    expect(illustrated.anchors, [0, 2, 4, 6, 6, 9]);
+    await expectLater(db.filteredChapter(book, chapters.last, '雪😀雪', anchors: [2]), throwsFormatException);
     expect(await db.filtered({...book, 'name': '其他'}, ['雪']), ['雪']);
     expect(await db.localChapter(chapters.last), '【2】雨\n雪');
     final results = [['海', '甲', 'a'], ['雪山', '甲', 'b'], ['雪', '乙', 'b'], ['雪山', '甲', 'c']];
     expect(await searchGroups('雪', true, results), [[2], [1, 3]]);
     expect(await searchGroups('雪', false, results), [[2], [1, 3], [0]]);
-    db.threadCount = 2;
+    expect(db.threadCount, 16);
+    expect(db.sourceWorkers(12), 9);
+    db.preferences({'threadCount': 2});
     expect(db.sourceWorkers(12), 2);
     expect(db.sourceWorkers(0), 0);
-    db.threadCount = 999;
-    expect(db.sourceWorkers(12), 4);
+    db.preferences({'threadCount': 999});
+    expect(db.threadCount, 999);
+    expect(db.sourceWorkers(12), 9);
+    for (final invalid in [0, 1000, '8', null]) {
+      db.preferences({'threadCount': invalid});
+      expect(db.threadCount, 16);
+    }
+    await db.shrinkDatabase();
+    expect(await db.localChapter(chapters.last), '【2】雨\n雪');
     await db.bookSpeech(book, '125');
     expect(jsonDecode((await db.book(path))!['readConfig'])['ttsEngine'], '125');
     await db.bookAnimation((await db.book(path))!, 3);
@@ -367,7 +533,11 @@ void main() {
   test('paired loopback browser reads the book store and rejected uploads cannot name paths', () async {
     final folder = await root();
     final db = await open(folder);
-    final service = LibraryWeb(db, folder);
+    final held = <bool>{};
+    final service = LibraryWeb(db, folder, wakeLock: true, locks: TransferLocks(acquire: (wifi) {
+      expect(held.add(wifi), true);
+      return () => expect(held.remove(wifi), true);
+    }));
     // The WebSocket listener needs the adjacent port, which the OS may already have assigned.
     late int port;
     for (var attempt = 0; ; attempt++) {
@@ -382,6 +552,12 @@ void main() {
       }
     }
     addTearDown(service.stop);
+    expect(held, {true, false});
+    service.foreground(false);
+    service.foreground(false);
+    expect(held, isEmpty);
+    service.foreground(true);
+    expect(held, {true, false});
     final client = HttpClient();
     addTearDown(() => client.close(force: true));
     final url = Uri.parse('http://127.0.0.1:$port/');
@@ -420,12 +596,28 @@ void main() {
     await ws.drain<void>();
     expect(ws.closeCode, 1000);
     expect(ws.closeReason, 'Search finish');
+    final stopped = Completer<void>();
+    service.expired = () => stopped.complete();
     final token = service.token;
     expect(await stopFromWorker('stale'), false);
     expect(await stopFromWorker(token), true);
     expect(await stopFromWorker(token), false);
+    await stopped.future.timeout(const Duration(seconds: 5));
+    service.foreground(true);
+    expect(held, isEmpty);
     final rebound = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
     await rebound.close();
+    await service.start('127.0.0.1', port);
+    expect(held, {true, false});
+    final expired = Completer<void>();
+    service.expired = () => expired.complete();
+    service.timeout();
+    service.timeout();
+    expect(expired.isCompleted, false);
+    await expired.future.timeout(const Duration(seconds: 5));
+    expect(held, isEmpty);
+    final restarted = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
+    await restarted.close();
   });
 
   test('shared book links only offer enabled same-origin HTTPS sources', () {
@@ -592,9 +784,13 @@ void main() {
     const dictionary = {'name': '雪', 'showRule': 'a', 'urlRule': 'b'};
     await db.importRules('dictRule', [dictionary]);
     final previous = (await db.rules('dictRules')).single;
-    await db.reviewRules('dictRule', [[previous, {...dictionary, 'showRule': 'c'}]]);
+    await db.reviewRules('dictRule', [[previous, {...dictionary, 'showRule': 'c', 'enabled': false, 'sortNumber': 7}]]);
     await expectLater(db.reviewRules('dictRule', [[previous, dictionary]]), throwsFormatException);
-    expect((await db.rules('dictRules')).single['showRule'], 'c');
+    final changed = (await db.rules('dictRules')).single;
+    expect([changed['showRule'], changed['enabled'], changed['order']], ['c', false, 7]);
+    await db.saveRule(false, changed, dictionary);
+    final edited = (await db.rules('dictRules')).single;
+    expect([edited['showRule'], edited['enabled'], edited['order']], ['a', false, 7]);
     const replacement = {'id': 14, 'pattern': 'abc'};
     await db.importRules('replaceRule', [replacement]);
     final Map original = (await db.replacements()).single;
@@ -634,6 +830,44 @@ void main() {
     expect((await db.book(path))!['durChapterIndex'], 2);
   });
 
+  test('发布版本随书源、订阅和朗读引擎双版备份往返，导出不泄露本机修订号', () async {
+    final db = await open(await root());
+    const book = {'bookSourceUrl': 'https://source.test', 'bookSourceName': '书源', 'lastUpdateTime': '42'};
+    const rss = {'sourceUrl': 'https://source.test', 'sourceName': '订阅', 'lastUpdateTime': 35};
+    const engine = {'id': 9, 'name': '语音', 'url': 'https://voice.test', 'lastUpdateTime': 71};
+    await db.reviewSources(false, [[null, book]]);
+    await db.reviewSources(true, [[null, rss]]);
+    await db.importRules('httpTts', [engine]);
+    Future<void> verify(Library target) async {
+      for (final (kind, rows, stamp) in [
+        ('bookSource', await target.allSources(false), 42),
+        ('rssSource', await target.allSources(true), 35),
+        ('httpTts', await target.speechEngines(), 71),
+      ]) {
+        final original = rows.single['lastUpdateTime'];
+        final exported = (await target.publishedSources(kind, rows)).single;
+        expect(exported['lastUpdateTime'], stamp, reason: kind);
+        expect(original, isNot(stamp), reason: kind);
+        expect(rows.single['lastUpdateTime'], original);
+        expect(exported.keys, unorderedEquals(rows.single.keys));
+      }
+    }
+    await verify(db);
+    for (final android in [false, true]) {
+      final targetDir = await root(), target = await open(targetDir);
+      final archive = android ? await db.backupAndroid(androidConfig({})) : await db.backup({});
+      final copy = '${targetDir.path}/backups/one/copy.zip';
+      await File(copy).create(recursive: true);
+      await File(archive).copy(copy);
+      await target.restore(copy);
+      await verify(target);
+    }
+    final original = (await db.speechEngines()).single;
+    await db.reviewRules('httpTts', [[original, {...engine, 'lastUpdateTime': 72}]]);
+    await expectLater(db.deleteSpeech(original), throwsFormatException);
+    expect(await db.importVersions('httpTts', await db.speechEngines()), [72]);
+  });
+
   test('archives relocate private copies and repeated restore does not overwrite progress', () async {
     final sourceDir = await root(), targetDir = await root();
     final source = await open(sourceDir), target = await open(targetDir);
@@ -642,7 +876,7 @@ void main() {
     await File(path).writeAsString('第一章\n雪\n第二章\n风');
     await source.importLocal(path, '冬.txt');
     final original = (await source.directory(path)).last;
-    await source.editChapter(original, null, '第二章', '雪后😀');
+    await source.editChapter(original, null, '风雪', '雪后😀');
     final archive = await source.backup({'layout': 2});
     final copy = '${targetDir.path}/backups/one/copy.zip';
     await File(copy).create(recursive: true);
@@ -658,8 +892,12 @@ void main() {
     expect(book['bookUrl'], startsWith(targetDir.path));
     final chapters = await target.directory(book['bookUrl']);
     expect(await target.localChapter(chapters.last), '雪后😀');
-    await target.editChapter(chapters.last, '雪后😀', '第二章', null);
+    expect(chapters.last['title'], '风雪');
+    await target.editChapter(chapters.last, '雪后😀', '风雪', null);
     expect(await target.localChapter(chapters.last), '第二章\n风');
+    expect(await target.hasChapterEdits(book['bookUrl']), isTrue);
+    await target.editChapter(chapters.last, null, original['title'], null);
+    expect(await target.hasChapterEdits(book['bookUrl']), isFalse);
     final time = DateTime.now().millisecondsSinceEpoch;
     await target.progress(book, chapters.last, 2, time);
     expect((await target.restore(copy))['books'], 0);
@@ -679,6 +917,36 @@ void main() {
     expect(releaseApk(assets, Abi.androidX64), 2);
     assets.last['state'] = 'uploading';
     expect(releaseApk(assets, Abi.androidX64), -1);
+  });
+
+  test('只向当前通道提供更高版本的同仓库 APK，不按字符串比较版本号', () {
+    const base = 'https://github.com/farfarfun-read/funread-reader/releases';
+    const apk = 'funread-arm64-v8a.apk';
+    Map release(String tag) => {
+      'tag_name': tag, 'html_url': '$base/tag/$tag', 'body': '更新说明',
+      'assets': [{'name': apk, 'browser_download_url': '$base/download/$tag/$apk'}],
+    };
+    final next = release('v.0.0.10');
+    expect(readerUpdate(next, 'v0.0.9', Abi.androidArm64)?.apk, '$base/download/v.0.0.10/$apk');
+    expect(readerUpdate(next, 'v0.0.10', Abi.androidArm64), isNull);
+    expect(readerUpdate(next, 'v0.1.0', Abi.androidArm64), isNull);
+    expect(readerUpdate(next, 'v0.0.10debug', Abi.androidArm64)?.notes, '更新说明');
+    expect(readerUpdate(next, 'v0.0.3', Abi.androidArm)!.apk, isNull);
+    final hourly = release('hourly-100');
+    expect(readerUpdate(hourly, 'hourly-99', Abi.androidArm64)?.apk, '$base/download/hourly-100/$apk');
+    expect(readerUpdate(hourly, 'hourly-101', Abi.androidArm64), isNull);
+    expect(readerUpdate(hourly, 'v0.0.3', Abi.androidArm64)!.apk, isNull);
+    expect(readerUpdate(next, 'hourly-101', Abi.androidArm64)!.apk, isNull);
+    for (final malformed in [
+      {...next, 'body': 1}, {...next, 'assets': {}}, {...next, 'assets': [null]},
+    ]) {
+      expect(() => readerUpdate(malformed, 'v0.0.1', Abi.androidArm64), throwsFormatException);
+    }
+    next['assets'].single['browser_download_url'] = 'https://example.org/$apk';
+    expect(() => readerUpdate(next, 'v0.0.1', Abi.androidArm64), throwsFormatException);
+    next['html_url'] = '$base/../tag/v.0.0.10';
+    expect(() => readerUpdate(next, 'v0.0.1', Abi.androidArm64), throwsFormatException);
+    expect(() => readerUpdate(release('../v0.0.9'), 'v0.0.1', Abi.androidArm64), throwsFormatException);
   });
 
   test('numeric document URIs distinguish EPUB and archive headers from plain text', () {
@@ -720,6 +988,7 @@ void main() {
       {'name': '雨', 'author': '乙'},
     ]);
     expect(rows.first, {'name': '雨', 'author': '甲', 'intro': 'b'});
+    expect(rows.last, {'name': '雨', 'author': '乙'});
     expect(shelfTitles([...rows, ...rows, {'name': '  '}]), {('雨', '甲'), ('雨', '乙')});
     expect(() => shelfTitles([{'name': 123}]), throwsFormatException);
   });
@@ -813,6 +1082,10 @@ void main() {
     final db = await open(await root());
     final options = androidSettings({
       'themeMode': '2',
+      'showMangaUi': false, 'disableMangaScale': false, 'enableMangaHorizontalScroll': true,
+      'hideMangaTitle': true, 'mangaPreDownloadNum': 0, 'mangaAutoPageSpeed': 9999,
+      'mangaColorFilter': '{"l":23,"a":8}', 'mangaFooterConfig': '{"hideChapter":true}',
+      'mangaEInkThreshold': 231,
       'textFullJustify': false,
       'doubleHorizontalPage': '3',
       'colorPrimaryNight': -1,
@@ -841,6 +1114,13 @@ void main() {
     expect(jsonEncode(payload), isNot(contains('/private')));
     final archive = await db.backupAndroid(payload);
     final restored = androidSettings((await db.restore(archive))['settings']);
+    expect(restored['mangaFlags'], 512 | 16);
+    expect(restored['showMangaUi'], isFalse);
+    expect(restored['mangaPreDownloadNum'], 0);
+    expect(restored['mangaSpeed'], 9999);
+    expect(restored['mangaThreshold'], 231);
+    expect(jsonDecode(restored['mangaColor'])['l'], 23);
+    expect(jsonDecode(restored['mangaFooter'])['hideChapter'], isTrue);
     expect(restored['night'], true);
     expect(restored['nightPalette'], {'primary': 0xffffffff});
     expect(restored['themeConfig'].single['themeName'], '雪');
@@ -893,6 +1173,7 @@ void main() {
         <int name="chineseConverterType" value="2"/>
         <boolean name="ttsFollowSys" value="false"/>
         <boolean name="readAloudByPage" value="true"/>
+        <boolean name="streamReadAloudAudio" value="true"/>
         <int name="ttsTimer" value="180"/>
       </map>
     """);
@@ -908,6 +1189,8 @@ void main() {
     expect(settings['readingStyle']['converter'], 2);
     expect(settings['readingStyle']['ttsFollowSys'], false);
     expect(settings['readingStyle']['readAloudByPage'], true);
+    expect(settings['readingStyle']['streamReadAloudAudio'], true);
+    expect(androidPreferences(androidConfig(settings))['readingStyle']['streamReadAloudAudio'], true);
     expect(settings['readingStyle']['ttsTimer'], 180);
     expect(readingSettings({'ttsTimer': 181, 'readAloudByPage': 1}), isEmpty);
   });
@@ -1053,6 +1336,95 @@ void main() {
       }
     });
 
+    test('来源版本按条比较，重开、手动回退和编辑不会复用旧授权或覆盖新记录 rss=$rss', () async {
+      final directory = await root();
+      final initial = await Library.open(directory.path, 'zh_CN');
+      final kind = rss ? 'rssSource' : 'bookSource';
+      final key = rss ? 'sourceUrl' : 'bookSourceUrl';
+      final name = rss ? 'sourceName' : 'bookSourceName';
+      final one = {key: 'a', name: '甲', 'lastUpdateTime': 42};
+      final two = {key: 'b', name: '乙', 'lastUpdateTime': 65};
+      try {
+        await initial.reviewSources(rss, [[null, one], [null, two]]);
+      } finally {
+        await initial.close();
+      }
+      final db = await open(directory);
+      final first = await db.source(rss, 'a'), second = await db.source(rss, 'b');
+      expect(await db.importVersions(kind, [second, first]), [65, 42]);
+      expect(first['lastUpdateTime'], isNot(42));
+      await db.reviewSources(rss, [[first, {...one, 'lastUpdateTime': 20}]]);
+      final rolledBack = await db.source(rss, 'a');
+      expect(rolledBack['lastUpdateTime'], greaterThan(first['lastUpdateTime']));
+      expect(await db.importVersions(kind, [rolledBack]), [20]);
+      await expectLater(db.reviewSources(rss, [[second, {...two, 'lastUpdateTime': 74}], [first, one]]),
+          throwsFormatException);
+      expect(await db.importVersions(kind, [await db.source(rss, 'b')]), [65]);
+      await db.editSource(rss, rolledBack, {...rolledBack, name: '改名'});
+      final edited = await db.source(rss, 'a');
+      expect(await db.importVersions(kind, [edited]), [edited['lastUpdateTime']]);
+      await db.removeSource(rss, second);
+      await db.reviewSources(rss, [[null, {key: 'b', name: '重建'}]]);
+      expect(await db.importVersions(kind, [await db.source(rss, 'b')]), [0]);
+    });
+
+    test('Web 列表和单条读取返回发布时间，删除校验已读版本和完整内容 rss=$rss', () async {
+      final dir = await root();
+      final db = await open(dir);
+      final web = LibraryWeb(db, dir);
+      final kind = rss ? 'RssSource' : 'BookSource';
+      final key = rss ? 'sourceUrl' : 'bookSourceUrl', name = rss ? 'sourceName' : 'bookSourceName';
+      const first = 'https://first.invalid', second = 'https://second.invalid';
+      Map source(String url, String rule) => {
+        key: url, name: '测试来源', 'lastUpdateTime': 42,
+        'ruleContent': rss ? rule : {'content': rule, 'nextContentUrl': 'a'},
+      };
+      Future<Map> read() async => await web.handle('/get$kind', {'url': [second]}, '', null, () => true) as Map;
+      Future<List<Map>> list() async =>
+          (await web.handle('/get${kind}s', {}, '', null, () => true) as List).cast<Map>();
+      Future<Object?> remove(List<Map> rows, {LibraryWeb? client, bool live = true}) =>
+          (client ?? web).handle('/delete${kind}s', {}, jsonEncode(rows), null, () => live);
+      await db.reviewSources(rss, [[null, source(first, 'one')], [null, source(second, 'two')]]);
+      final initial = await list();
+      expect(initial.map((item) => item['lastUpdateTime']), [42, 42]);
+      final original = initial.singleWhere((item) => item[key] == first);
+      final previous = await read();
+      expect(previous, initial.singleWhere((item) => item[key] == second));
+      expect(previous['enabled'], isTrue);
+      expect(previous['ruleContent'], source(second, 'two')['ruleContent']);
+      final snapshot = await db.source(rss, second);
+      expect(snapshot['lastUpdateTime'], isNot(42));
+      expect(previous.keys, unorderedEquals(snapshot.keys));
+      await expectLater(remove([previous], client: LibraryWeb(db, dir)), throwsFormatException);
+      await expectLater(remove([previous, previous]), throwsFormatException);
+      await expectLater(remove([{...previous, 'lastUpdateTime': -1}]), throwsFormatException);
+      await expectLater(remove([previous], live: false), throwsFormatException);
+
+      // Both versions have the same public date, address and display name.
+      await db.reviewSources(rss, [[snapshot, source(second, 'updated')]]);
+      await expectLater(remove([original, previous]), throwsFormatException);
+      final latest = await read();
+      expect(latest['lastUpdateTime'], 42);
+      expect(latest['ruleContent'], source(second, 'updated')['ruleContent']);
+      await expectLater(remove([original, previous]), throwsFormatException);
+      expect(await db.allSources(rss), hasLength(2));
+      // An identical reimport can invalidate a session without altering the exported fields.
+      final saved = await db.source(rss, second);
+      await db.reviewSources(rss, [[saved, source(second, 'updated')]]);
+      expect((await db.source(rss, second))['lastUpdateTime'], isNot(saved['lastUpdateTime']));
+      await expectLater(remove([latest]), throwsFormatException);
+      final reread = await read();
+      expect(reread, latest);
+      await db.changeSources(rss, [await db.source(rss, second)], '分组', group: '更新后的分组');
+      await expectLater(remove([original, reread]), throwsFormatException);
+      final current = await read();
+      expect(current[rss ? 'sourceGroup' : 'bookSourceGroup'], '更新后的分组');
+      expect(await remove([current]), '');
+      expect(await db.allSources(rss), hasLength(1));
+      expect(await remove([original]), '');
+      expect(await list(), isEmpty);
+    });
+
     test('group and edit refuse stale source snapshots rss=$rss', () async {
       final db = await open(await root());
       final url = rss ? 'sourceUrl' : 'bookSourceUrl',
@@ -1085,6 +1457,8 @@ void main() {
         'ruleContent': expression,
         '#variable': 'private',
         '#session': true,
+        #variable: 'private variable',
+        #session: true,
       }),
       {'sourceUrl': 'https://example.org', 'ruleContent': expression},
     );
@@ -1158,6 +1532,17 @@ void main() {
     expect(() => sourceField(values, r'$.users[::0]'), throwsFormatException);
   });
 
+  test('列表规则展开直接命中的 JSON 数组，空数组回退，通配符保留每行结构', () {
+    List names(String list, String field) => sourceRows(
+      '{"empty":[],"data":{"list":[{"title":"甲"},{"title":"乙"}]},"matrix":[["丙","丁"]]}',
+      Uri.parse('https://example.org/'),
+      {'list': list, 'name': field}, 'list', {'name': 'name'},
+    ).map((row) => row['name']).toList();
+    expect(names(r'$.empty||$.data.list', r'$.title'), ['甲', '乙']);
+    expect(names(r'$.data.list[*]', r'$.title'), ['甲', '乙']);
+    expect(names(r'$.matrix[*]', r'$[1]'), ['丁']);
+  });
+
   test('JSON and HTML source fields retain order and resolve relative links', () {
     final base = Uri.parse('https://example.org/index/');
     final feeds = sourceRows(
@@ -1192,10 +1577,17 @@ void main() {
     expect(chapterUri({'origin': 'loc_book'}, row), isNull);
     expect(chapterUri(book, {'url': 'file:///tmp/a'}), isNull);
     expect(chapterUri(book, {'url': 'https://user@books.example/1'}), isNull);
+    const source = {'bookSourceUrl': 'https://books.example/base', 'loginUrl': '/login'};
+    expect(chapterWebSource(source, chapterUri(book, row)!), same(source));
+    for (final link in ['http://books.example', 'https://other.example', 'https://books.example:8443']) {
+      expect(chapterWebSource(source, Uri.parse(link)), isNull);
+    }
     Future<Uri?> pay(String script) => chapterPayment({
       'bookSourceUrl': book['origin'], 'ruleContent': {'payAction': script},
     }, book, row);
     expect((await pay('chapter.title == "雪" ? baseUrl : null')).toString(), 'https://books.example/toc/1?q=test');
+    expect((await pay('https://books.example/buy/{{chapter.index + 1}}?title={{java.get("title")}}'))
+        ?.queryParameters['title'], '雪');
     expect(await pay('true'), isNull);
     for (final script in ['', 'false', '"javascript:alert(1)"', '"https://user@books.example/"']) {
       await expectLater(pay(script), throwsFormatException);
@@ -1366,6 +1758,13 @@ void main() {
 
   test('speech resumes at a complete character and rejects stale engine edits', () async {
     expect(narrationSegments('春😀夏秋冬', 2, pages: [0, 3, 5]), [(1, '😀'), (3, '夏秋'), (5, '冬')]);
+    expect(narrationParagraphs('春😀夏秋冬\n\n…\n冬'), [0, 10]);
+    expect(narrationParagraphs('春😀夏秋冬\n\n…\n冬', pages: [0, 3, 5]), [0, 3, 5, 10]);
+    for (final enabled in [false, true]) {
+      final options = androidSettings({'mediaButtonPerNext': enabled, 'systemMediaControlCompatibilityChange': !enabled});
+      expect(androidPreferences(androidConfig(options))['readingStyle']['mediaButtonPerNext'], enabled);
+      expect(androidPreferences(androidConfig(options))['readingStyle']['systemMediaControlCompatibilityChange'], !enabled);
+    }
     expect(narrationSegments('😀雪\n雪\n雪', 1), [(0, '😀雪'), (4, '雪'), (6, '雪')]);
     final db = await open(await root());
     const config = {'name': '测试', 'url': 'https://example.org/{{speakText}}'};

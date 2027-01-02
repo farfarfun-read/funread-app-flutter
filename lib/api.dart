@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 part 'library.dart';
 
@@ -53,11 +54,17 @@ List sourceManagementOrder(int mode, bool ascending, List values, List labels) =
     _process<List>(43, jsonEncode([mode, ascending, values, labels]));
 
 Map sourcePolicy(Map input) => _process<Map>(39, jsonEncode(input));
+Map backupPlan(List<String> groups) => _process<Map>(49, jsonEncode(groups));
 List<Map> parseFeed(String document) => _process<List>(24, jsonEncode(document)).cast<Map>();
 String decodeSource(String charset, List<int> data) => _process<String>(25, jsonEncode([charset, base64Encode(data)]));
 
-Future<List?> renderChapter(String text, int mode, int indent, [String? data]) =>
-    Isolate.run(()=>_process<List?>(35,jsonEncode([text,mode,indent,data])));
+Future<List> renderChapter(String text, int mode, int indent) async {
+  Future<List?> convert([String? data]) =>
+      Isolate.run(() => _process<List?>(35, jsonEncode([text, mode, indent, data])));
+  return await convert() ??
+      await convert(await rootBundle.loadString('assets/chinese/${mode == 1 ? 't2s' : 's2t'}.txt', cache: false)) ??
+      (throw const FormatException('无法载入简繁词典'));
+}
 
 const androidTapActions = {-1: -1, 0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 15, 6: 16, 7: 5, 8: 17, 9: 18, 10: 10, 11: 19, 12: 20, 13: 13};
 
@@ -126,7 +133,8 @@ List<dynamic> shelfRows((int, Map) request) {
   }]));
 }
 
-List<dynamic> bookmarkSections(int store) => _process(14, jsonEncode([store, 'bookmarks']));
+List<dynamic> bookmarkSections(int store, {bool showTitle = true}) =>
+    _process(14, jsonEncode([store, showTitle ? 'bookmarks' : 'bookmarksNoTitle']));
 String bookmarkMarkdown(String json) => _process(2, json);
 String bookMarkdown(String name, String author, List rows) => _process(5, jsonEncode([name, author, rows]));
 Map<String, dynamic> favoriteGroups(int store) => _process(14, jsonEncode([store, 'favorites']));
@@ -164,19 +172,54 @@ class ScriptRequest implements Exception {
   String toString()=>'此规则需要额外的网络请求';
 }
 
+class ScriptDictionary implements Exception {
+  const ScriptDictionary(this.mode);
+  final int mode;
+}
+
 dynamic sourceScript(String code, Map variables, {
   String library = '',
   bool url = false,
   int page = 1,
   Map replies = const {},
-  void Function(Map<String, String>)? onPut,
+  void Function(Map<String, String?>)? onPut,
+  void Function(Map<String, String?>)? onBookPut,
+  void Function(bool)? onReverseToc,
+  Object? Function(List)? query,
+  List<String>? logs,
 }) {
-  final result = _process<List>(29,jsonEncode({
-    'script':code,'variables':variables,'library':library,'url':url,'page':page,'replies':replies,
-  }));
+  final queries = <String, String>{};
+  var remaining = 8 << 20;
+  final elapsed = Stopwatch()..start();
+  late List result;
+  while (true) {
+    result = _process<List>(29,jsonEncode({
+      'script':code,'variables':variables,'library':library,'url':url,'page':page,'replies':replies,
+      if (queries.isNotEmpty) 'queries': queries,
+      if (logs != null && logs.length < 64) 'debug': true,
+    }));
+    if (result.length != 2 || result.first != 'query') break;
+    final String key = result.last;
+    if (query == null || queries.containsKey(key) || queries.length >= 32 || elapsed.elapsedMilliseconds > 3000) {
+      throw const FormatException('书源脚本本地查询不可用或超出限制');
+    }
+    final args = jsonDecode(key);
+    if (args is! List) throw const FormatException('无效的书源查询');
+    final value = jsonEncode(query(args));
+    remaining -= utf8.encode(key).length + utf8.encode(value).length;
+    if (remaining < 0) throw const FormatException('书源脚本本地查询过大');
+    queries[key] = value;
+  }
+  if (result case ['log', List lines, List output]) {
+    if (logs != null) logs.addAll(lines.cast<String>().take(64 - logs.length));
+    result = output;
+  }
+  if (result case ['dictionary', 's2t' || 't2s']) throw ScriptDictionary(result.last == 's2t' ? 2 : 1);
   if(result.length==2 && result.first=='ajax')throw ScriptRequest(result.last);
-  if (result.length == 3 && result.first == 'variables') {
-    onPut?.call(Map<String, String>.from(result.last));
+  if (result.length >= 3 && result.length <= 5 && result.first == 'variables') {
+    onPut?.call(Map<String, String?>.from(result[2]));
+    if (result.length >= 4) onBookPut?.call(Map<String, String?>.from(result[3]));
+    if (result.length == 5) onReverseToc?.call(result[4]);
     return result[1];
   }
   if(result.isEmpty) throw const FormatException('书源脚本执行失败或超出限制');
@@ -190,6 +233,15 @@ List<int> audioSequence(int mode, int index, int count, int draw) =>
     _process<List>(28,jsonEncode([mode,index,count,draw])).cast<int>();
 
 List<String> utterances(String text) => _process<List>(27,jsonEncode(text)).cast<String>();
+
+@Native<Int32 Function(Int32, Bool)>(symbol: 'funread_reader_target', isLeaf: true)
+external int readerTarget(int kind, bool manga);
+
+@Native<Int32 Function(Int32, Int32)>(symbol: 'funread_manga_toggle', isLeaf: true)
+external int mangaToggle(int flags, int option);
+
+List<int> mangaPreload(int current, int previous, List<List<int>> ranges, int limit) =>
+    _process<List>(47, jsonEncode([current, previous, ranges, limit])).cast<int>();
 
 List mangaChapter(List<String> links, bool volume, bool hide, int position) =>
     _process<List>(26, jsonEncode([links, volume, hide, position]));
@@ -292,6 +344,27 @@ external int flingPixels(double time, int distance);
 @Native<Int32 Function(Bool, Int32, Int32, Int32)>(symbol: 'funread_selection_anchor', isLeaf: true)
 external int selectionAnchor(bool expanded, int top, int bottom, int end);
 
+@Native<Size Function(Pointer<Int32>, Pointer<Float>, Size, Float, Float, Size, Pointer<Int32>)>(
+  symbol: 'funread_zh_lines', isLeaf: true)
+external int _chineseLines(Pointer<Int32> words, Pointer<Float> advances, int count, double width,
+    double chinese, int indent, Pointer<Int32> output);
+
+List<({int end, double width})> chineseLines(
+  Int32List words, Float32List advances, int count, double width, double chinese, int indent,
+) {
+  if (count <= 0 || count > words.length || count > advances.length || indent < 0 || indent > count) {
+    throw const FormatException('分行数据无效');
+  }
+  final output = Int32List((count + 1) * 2);
+  final rows = _chineseLines(words.address, advances.address, count, width, chinese, indent, output.address);
+  if (rows == 0) throw const FormatException('分行宽度无效');
+  final widths = Float32List.view(output.buffer);
+  return [
+    for (var i = 0; i < rows * 2; i += 2)
+      (end: output[i], width: widths[i + 1]),
+  ];
+}
+
 @Native<Bool Function(Pointer<Int32>, Size, Pointer<Int32>, Float, Float, Float, Bool, Int32)>(
   symbol: 'funread_page_hit', isLeaf: true)
 external bool _pageHit(Pointer<Int32> data, int count, Pointer<Int32> result,
@@ -330,9 +403,21 @@ Float32List? turnLayers(int width, double offset, bool forward, bool cover) {
 }
 
 List releaseAssets(List assets)=>_process<List>(6,jsonEncode([false,assets]));
+bool newerRelease(String remote, String local) => _process<bool>(45, jsonEncode([remote, local]));
+Future<Uint8List> diagnosticArchive(String events, String crashes) =>
+    Isolate.run(() => base64Decode(_process<String>(46, jsonEncode([events, crashes]))));
+Future<Uint8List> sharedJsonArchive(Uint8List data, {String? name}) => Isolate.run(() {
+  if (data.length > 8 << 20) throw const FormatException('压缩分享文件超过 8 MB');
+  try {
+    return base64Decode(_process<String>(48, jsonEncode([name, base64Encode(data)])));
+  } on FormatException {
+    throw const FormatException('压缩分享仅支持单个不超过 8 MB 的 JSON 文件');
+  }
+});
 List svgPixels(Uint8List data)=>_process<List>(37,jsonEncode(base64Encode(data)));
 
-Uint8List qrPixels(String text) => base64Decode(_process<String>(34, jsonEncode(text)));
+Uint8List qrPixels(String text, {bool source = false}) =>
+    base64Decode(_process<String>(34, jsonEncode(source ? {'source': text} : text)));
 
 String importRoute(Uri uri) => _process<String>(41, jsonEncode([uri.path, uri.host]));
 Future<Map> readerPackage(Uint8List data) =>
@@ -348,6 +433,28 @@ Future<Uint8List> exportReaderPackage(Map config, Map<String, Uint8List> assets)
 });
 
 String importKind(List<String> keys) => _process<String>(33, jsonEncode(keys));
+
+List<Map> _replacementImport(Object data) {
+  try {
+    return _process<List>(51, jsonEncode(data)).cast<Map>();
+  } on FormatException {
+    throw const FormatException('替换规则格式无效');
+  }
+}
+
+Map replacementImportRow(Map row) => _replacementImport(row).single;
+Future<List<Map>> replacementImportRows(Object data) => Isolate.run(() => _replacementImport(data));
+
+Map normalizeBookSource(Map row) {
+  if (!row.containsKey('bookSourceUrl') || !row.containsKey('ruleSearchUrl') && !row.containsKey('ruleFindUrl')) {
+    return row;
+  }
+  try {
+    return _process<Map>(50, jsonEncode(row));
+  } on FormatException {
+    throw const FormatException('旧书源格式无效');
+  }
+}
 
 // Only call on a worker isolate. Rust waits for both listener threads to exit.
 bool stopWebListeners(String token) => _process<bool>(32, jsonEncode([token, 'stop', null]));

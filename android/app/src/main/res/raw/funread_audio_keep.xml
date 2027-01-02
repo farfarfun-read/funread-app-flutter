@@ -1,0 +1,2 @@
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_volume_up,@drawable/ic_skip_previous,@drawable/ic_play_24dp,@drawable/ic_pause_24dp,@drawable/ic_stop_black_24dp,@drawable/ic_skip_next,@drawable/ic_time_add_24dp" />

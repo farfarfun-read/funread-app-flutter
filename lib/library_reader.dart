@@ -2,34 +2,42 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:mime/mime.dart';
 import 'package:screen_brightness/screen_brightness.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
+import 'screen_awake.dart';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kDebugMode;
 import 'package:flutter/gestures.dart' show DeviceGestureSettings, PointerScrollEvent;
 import 'package:flutter/material.dart';
+import 'aloud_config.dart' show AloudPreferences;
+import 'android_components.dart' show focusReaderWindow;
 import 'app_labels.dart';
 import 'package:flutter/services.dart';
 
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:pdfx/pdfx.dart' show PdfDocument;
 
 import 'chapter_bar.dart';
 import 'chapter_editor.dart';
 import 'chapter_options.dart';
 import 'diagnostics.dart';
+import 'dict.dart';
 import 'logs.dart' show DiagnosticLog;
 import 'effective_rules.dart';
 import 'file_manager.dart';
 import 'library_rules.dart' show editReplacement;
 import 'library_sources.dart' show editLibrarySource, openWeb;
 import 'library_backup.dart';
+import 'open_android_file.dart';
 import 'page_keys.dart';
+import 'pdf_chapters.dart';
 import 'photo.dart';
 import 'reader_actions.dart';
 import 'reader_choice.dart';
+import 'reader_menu_overlay.dart' show readerMenuTransition;
 import 'reader_theme.dart';
 import 'reading_pages.dart';
 import 'reading_settings.dart';
@@ -39,9 +47,13 @@ import 'api.dart';
 import 'bookmarks.dart';
 import 'library_audio.dart';
 import 'library_contents.dart';
+import 'narration_panel.dart';
 import 'source_reader.dart';
+import 'speech_picker.dart';
+import 'speech_stream.dart';
 import 'source_login.dart';
 import 'library_offline.dart';
+import 'manga_cache.dart';
 
 Iterable<(int, String)> narrationSegments(String text, int position, {List<int> pages = const []}) sync* {
   var cursor = position.clamp(0, text.length);
@@ -58,16 +70,102 @@ Iterable<(int, String)> narrationSegments(String text, int position, {List<int> 
   }
 }
 
+// A speech engine may split a long paragraph into several requests. Media
+// buttons still navigate by paragraph, including an optional page boundary.
+Iterable<int> narrationParagraphs(String text, {List<int> pages = const []}) sync* {
+  final readable = RegExp(r'[^\s\p{C}\p{P}\p{Z}\p{S}]', unicode: true);
+  final lines = RegExp(r'[^\n]+');
+  var cursor = 0;
+  for (final end in [...pages, text.length]) {
+    if (end <= cursor || end > text.length) continue;
+    for (final match in lines.allMatches(text.substring(cursor, end))) {
+      if (readable.hasMatch(match[0]!)) yield cursor + match.start;
+    }
+    cursor = end;
+  }
+}
+
 typedef ChapterSourceChange = Future<({String url, String? content})?> Function(Map, Map);
+
+/// Keeps the active speech cursor, engine and media session alive while the
+/// user browses the shelf. The detached reader builds no controls or shortcuts.
+class ReaderPlayback {
+  final _visible = ValueNotifier(true);
+  GlobalKey _key = GlobalKey();
+  _LibraryReaderState? _hidden;
+  OverlayEntry? _entry;
+  int _generation = 0;
+
+  String? get backgroundUrl => _hidden?._url;
+
+  Widget view(LibraryReader reader) => ValueListenableBuilder<bool>(
+    valueListenable: _visible, child: KeyedSubtree(key: _key, child: reader),
+    builder: (_, visible, child) => visible ? child! : const SizedBox.shrink(),
+  );
+
+  void _hide(_LibraryReaderState state) {
+    final overlay = Overlay.of(state.context);
+    final page = KeyedSubtree(key: _key, child: state.widget);
+    _hidden = state;
+    _visible.value = false;
+    overlay.insert(_entry = OverlayEntry(builder: (_) => page, maintainState: true));
+    Navigator.pop(state.context);
+  }
+
+  void _detach() {
+    _entry?.remove();
+    _entry?.dispose();
+    _entry = null;
+    _hidden = null;
+  }
+
+  // Move the global key back into a route within the same frame.
+  void show() {
+    _generation++;
+    final state = _hidden;
+    _detach();
+    _visible.value = true;
+    state?._returnToReader();
+  }
+
+  void _finished(_LibraryReaderState state) {
+    if (_hidden != state) return;
+    _detach();
+    _key = GlobalKey();
+  }
+
+  Future<void> stop() async {
+    final state = _hidden;
+    if (state == null) return;
+    state._endSpeech();
+    await state._writes;
+  }
+
+  void dispose() {
+    _generation++;
+    _detach();
+    _visible.dispose();
+  }
+}
 
 class LibraryReader extends StatefulWidget {
   const LibraryReader({
     super.key,
     required this.library,
     required this.url,
+    this.openPdf = PdfDocument.openFile,
+    this.inBookshelf = true,
     this.chapter,
     this.position,
     required this.recordTime,
+    this.antiAlias = false,
+    this.saveAudio,
+    this.onImportSpeech,
+    this.mediaButtons,
+    this.playback,
+    this.cachedCover,
+    this.startReading = false,
+    this.replaceEnableDefault = true,
     required this.fontSize,
     required this.style,
     required this.onStyle,
@@ -84,18 +182,28 @@ class LibraryReader extends StatefulWidget {
     this.onTocRule,
     this.onGridHelp,
     this.onMenuHelp,
+    this.onIdleBackup,
     required this.onFontSize,
   });
 
   final Library library;
+  final Future<PdfDocument> Function(String) openPdf;
   final String url;
   final int? chapter, position;
-  final bool recordTime;
+  final bool recordTime, antiAlias, replaceEnableDefault;
+  final bool inBookshelf;
+  final Future<void> Function(String, bool)? saveAudio;
+  final Future<void> Function(String)? onImportSpeech;
+  final ReaderMediaButtons? mediaButtons;
+  final ReaderPlayback? playback;
+  final Future<Uint8List>? Function(Map)? cachedCover;
+  final bool startReading;
   final double fontSize;
   final Map style;
   final bool dark, ink;
   final ValueChanged<bool>? onDark;
   final VoidCallback? onGridHelp, onMenuHelp;
+  final Future<void> Function()? onIdleBackup;
   final Future<void> Function()? onRules;
   final ReaderDetails? onInfo;
   final Future<String?> Function(Map)? onBookSource;
@@ -129,57 +237,41 @@ List<int> spreadOffsets(List<int> offsets, bool doublePage) =>
 // Keep offsets in the original string. Trimming or normalizing CRLF changes bookmark positions.
 List<int> pageOffsets(String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction, {
   double header = 0, double spacing = 0, Map<int, double>? leading, int base = 0,
-  double? glyphHeight, bool heading = false,
+  double? glyphHeight, bool heading = false, bool useZhLayout = false,
 }) {
   if (text.isEmpty || size.isEmpty) return [0];
-  final painter = TextPainter(
-    text: readingSpan(text, style, 0),
-    textScaler: scaler,
-    textDirection: direction,
-  )..layout(maxWidth: size.width);
-  try {
-    final lines = painter.computeLineMetrics();
-    if (lines.isEmpty) return [0];
-    final em = scaler.scale(style.fontSize ?? 14);
-    final advance = em * (style.height ?? 1);
-    final height = glyphHeight ?? advance;
-    final boxes = <List<double>>[];
-    double top = 0;
-    for (final (i, line) in lines.indexed) {
-      if (i == lines.length - 1 && i > 0 && text.endsWith('\n')) break;
-      boxes.add([i == 0 ? 0 : top + header, top + height + header]);
-      top += advance + (line.hardBreak ? em * spacing / 10 : 0);
-    }
-    final starts = measuredPages(size.height.floor().clamp(1, 0x7fffffff), boxes);
-    final offsets = [0];
-    for (final index in starts.skip(1)) {
-      final line = lines[index];
-      final point = Offset(line.left + line.width / 2, line.baseline - line.ascent / 2);
-      final start = painter.getLineBoundary(painter.getPositionForOffset(point)).start;
-      if (start > offsets.last && start < text.length) offsets.add(start);
-    }
-    // TextPage.upLinesPosition distributes the remaining space only on near-full pages.
-    if (leading != null && em > 0 && starts.length == offsets.length) {
-      for (final (page, first) in starts.indexed) {
-        final last = (page + 1 < starts.length ? starts[page + 1] : boxes.length) - 1;
-        final gaps = last - first + (first == 0 && heading ? 1 : 0);
-        if (gaps <= 0) continue;
-        final free = size.height - (boxes[last][1] - boxes[first][0]);
-        if (free > 0 && free < advance + height) {
-          leading[base + offsets[page]] = free / gaps / em;
-        }
+  final lines = measureReadingLines(text, style, direction, scaler, size.width, useZhLayout: useZhLayout);
+  if (lines.isEmpty) return [0];
+  final em = scaler.scale(style.fontSize ?? 14);
+  final advance = em * (style.height ?? 1);
+  final height = glyphHeight ?? advance;
+  final boxes = <List<double>>[];
+  double top = 0;
+  for (final (i, line) in lines.indexed) {
+    boxes.add([i == 0 ? 0 : top + header, top + height + header]);
+    top += advance + (line.hardBreak ? em * spacing / 10 : 0);
+  }
+  final starts = measuredPages(size.height.floor().clamp(1, 0x7fffffff), boxes);
+  final offsets = [for (final index in starts) lines[index].start];
+  // TextPage.upLinesPosition distributes the remaining space only on near-full pages.
+  if (leading != null && em > 0) {
+    for (final (page, first) in starts.indexed) {
+      final last = (page + 1 < starts.length ? starts[page + 1] : boxes.length) - 1;
+      final gaps = last - first + (first == 0 && heading ? 1 : 0);
+      if (gaps <= 0) continue;
+      final free = size.height - (boxes[last][1] - boxes[first][0]);
+      if (free > 0 && free < advance + height) {
+        leading[base + offsets[page]] = free / gaps / em;
       }
     }
-    return offsets;
-  } finally {
-    painter.dispose();
   }
+  return offsets;
 }
 
 List<int> illustratedPages(
   String text, Size size, TextStyle style, TextScaler scaler, TextDirection direction,
   Map<int, List<int>> images, double Function(int) height, {
-  required Map<int, (int, double)> figures, bool single = false,
+  required Map<int, (int, double)> figures, bool single = false, bool useZhLayout = false,
   double heading = 0, double spacing = 0, Map<int, double>? leading, double? glyphHeight,
 }) {
   final breaks = {0, ...images.keys, text.length}.toList()..sort();
@@ -206,11 +298,14 @@ List<int> illustratedPages(
     }
     if (part.isEmpty) continue;
     final offsets = pageOffsets(part, size, style, scaler, direction, header: header, spacing: spacing,
-        leading: leading, base: start, heading: pages.isEmpty && heading > 0, glyphHeight: glyphHeight);
+        leading: leading, base: start, heading: pages.isEmpty && heading > 0, glyphHeight: glyphHeight,
+        useZhLayout: useZhLayout);
     pages.addAll(offsets.map((offset) => start + offset));
   }
   return pages.isEmpty ? [0] : pages;
 }
+
+typedef _ReaderLayout = (Size, TextStyle, TextScaler, TextDirection, double?, double, double, double);
 
 class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserver {
   late final Library db = widget.library;
@@ -219,9 +314,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   late Map _style = readingSettings(widget.style);
   late List<int> _taps = List<int>.from(_style['taps'] ?? defaultTaps());
   ReadingText _display = ReadingText('', [], []);
-  String _original = '';
-  int? _titleOffset;
-  BookMatches? _matches;
+  FilteredChapter _filtered = (
+    text: '', titleOffset: null, effective: [], anchors: [], prefix: 0, onlineSpaces: false, conversion: [],
+  );
+  int? get _titleOffset => _filtered.titleOffset;
+  BookMatches? _matches, _previousSearch;
+  TextRange? _searchRange, _headingRange, _spoken;
+  bool _rawSearch = false;
   Timer? _auto, _wheel;
   bool _confirmedSeek = false;
   bool? _restoreProgress;
@@ -234,23 +333,27 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   int? _bookAnimation;
   bool _reflow = false;
   bool _splitLong = true;
-  List<int> _effective = const [];
   List<Map> _chapters = [];
+  // Navigation uses Android chapter groups. The database keeps its original page rows.
+  List<Map>? _pdfPages;
+  PdfChapters? get _pdf => _pdfPages == null ? null : PdfChapters(_pdfPages!.length);
+  Map get _savedChapter => _pdfPages?[_index * PdfChapters.pagesPerChapter + _position] ?? _chapter;
+  int get _savedOffset => _pdfPages == null ? _position : 0;
   int _index = 0, _position = 0, _request = 0;
   Map get _chapter => _chapters[_index];
   List<String> _images = const [];
   late Future<Uint8List> Function(int, {bool refresh}) _loadImage;
   SaveDocument? _saveImage;
   bool _imagesOnly = false;
-  List<int> _anchors = const [];
-  String get _imageStyle => _config['imageStyle']?.toString().toUpperCase() ?? 'DEFAULT';
+  List<int> get _anchors => _filtered.anchors;
+  String get _imageStyle => _config['imageStyle']?.toString().toUpperCase() ?? (_pdfPages == null ? 'DEFAULT' : 'FULL');
   final _imageSizes = <int, Size>{};
   final _figures = <int, (int, double)>{};
   final _inline = <int, int>{};
   Widget? _heading;
   String? _text, _error;
-  bool _loading = false, _menu = false, _lastPage = false;
-  (Size, TextStyle, TextScaler, TextDirection, double?, double, double)? _layout;
+  bool _loading = false, _menu = false, _closingMenu = false, _lastPage = false;
+  _ReaderLayout? _layout;
   List<int>? _columns;
   Map<int, double> _leading = {};
   List<int> _starts = [0];
@@ -259,6 +362,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   late String _url = widget.url;
   Future<void> _writes = Future.value();
   AudioPlayer? _voice;
+  StreamSubscription<Duration>? _voiceProgress;
+  (int, int, int)? _onlineSegment;
   void Function()? _cancelVoice;
   Map? _engine;
   String? _bookSpeech, _systemPackage;
@@ -267,24 +372,26 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   FlutterTts? _tts;
   int _speech = 0;
   Narration? _narration;
-  Timer? _sleep;
-  bool _speaking = false;
+  bool _speaking = false, _speechPanel = false;
+  int? _pendingTimer;
   bool get _followSystem => _style['ttsFollowSys'] != false;
   int get _rate => _followSystem ? 10 : (_style['ttsSpeechRate'] as int? ?? 5) + 5;
   Map<String, String>? _selectedVoice;
-  bool _active = true;
+  bool _active = true, _backgrounded = false;
   bool _checkingProgress = false;
+  bool _showCloudProgress = false;
   StreamSubscription<bool>? _connection;
   int get _now => DateTime.now().millisecondsSinceEpoch;
 
   Timer? _screenTimer;
+  Timer? _backupTimer;
   bool _awake = false;
-  bool? _barsHidden;
+  (bool, bool)? _barsHidden;
 
   void _setAwake(bool value) {
     if (_awake == value) return;
     _awake = value;
-    unawaited(WakelockPlus.toggle(enable: value).catchError((Object error) => _message('$error')));
+    unawaited(ScreenAwake.device.set(this, value).catchError((Object error) => _message('$error')));
   }
 
   void _keepLight() {
@@ -298,10 +405,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _bars(bool hide) {
-    if (!Platform.isAndroid || _barsHidden == hide) return;
-    _barsHidden = hide;
+    if (defaultTargetPlatform != TargetPlatform.android) return;
     final top = hide && _style['hideStatusBar'] == true;
     final bottom = hide && _style['hideNavigationBar'] == true;
+    if (_barsHidden == (top, bottom)) return;
+    _barsHidden = (top, bottom);
     unawaited(SystemChrome.setEnabledSystemUIMode(
       top && bottom ? SystemUiMode.immersiveSticky : top || bottom ? SystemUiMode.manual : SystemUiMode.edgeToEdge,
       overlays: [if (!top) SystemUiOverlay.top, if (!bottom) SystemUiOverlay.bottom],
@@ -309,10 +417,9 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _screen({bool reset = false}) {
+    if (reset || _active) _bars(!reset && !_menu);
     if (!Platform.isAndroid) return;
     _keepLight();
-    _barsHidden = null;
-    _bars(!reset && !_menu);
     final direction = reset ? '0' : _style['screenOrientation'];
     unawaited(SystemChrome.setPreferredOrientations(readerDirections[direction] ?? const [])
         .catchError((Object error) => _message('$error')));
@@ -323,11 +430,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   void _brightness({bool reset = false}) {
     if (!Platform.isAndroid) return;
-    final int brightness = _style[_brightnessKey] ?? 100;
+    final brightness = reset ? null : readerScreenBrightness(_style, _dark);
     final screen = ScreenBrightness.instance;
-    unawaited((reset || _style['brightnessAuto'] != false
+    unawaited((brightness == null
         ? screen.resetApplicationScreenBrightness()
-        : screen.setApplicationScreenBrightness(brightness.clamp(1, 255) / 255))
+        : screen.setApplicationScreenBrightness(brightness))
         .catchError((Object error) => _message('$error')));
   }
 
@@ -335,28 +442,40 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (Platform.isAndroid) {
-      _connection = Connectivity().onConnectivityChanged
-          .map((networks) => networks.any((entry) => entry != ConnectivityResult.none))
-          .distinct().skip(1).listen((online) {
-            if (online) _checkProgressOnResume();
-          }, onError: (Object error) => _message('网络状态不可用'));
+    widget.mediaButtons?.reader = _startFromMedia;
+    if (Platform.isAndroid) _active = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (widget.inBookshelf) {
+      _connection = onReaderReconnect(_checkProgressOnResume, _message);
+      Dav.hasReaderAccount().then((available) {
+        if (mounted && available) setState(() => _showCloudProgress = true);
+      });
     }
-    _screen();
+    if (_active) _screen();
     _open();
+  }
+
+  void _startFromMedia() {
+    if (mounted && !_loading && !_speaking && _text != null && ModalRoute.isCurrentOf(context) == true) {
+      unawaited(_speak());
+    }
   }
 
   @override
   void dispose() {
+    if (widget.mediaButtons?.reader == _startFromMedia) widget.mediaButtons?.reader = null;
     _connection?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _active = false;
-    _screen(reset: true);
+    if (!_backgrounded) _screen(reset: true);
     _auto?.cancel();
     _wheel?.cancel();
+    _backupTimer?.cancel();
     _request++;
     _consent?.$2.complete(false);
-    _endSpeech();
+    // A normal route exit is synced by LibraryHome. A detached session
+    // already scheduled its final update before removing its overlay.
+    _endSpeech(upload: false);
+    _voiceProgress?.cancel();
     _voice?.dispose();
     _stop();
     super.dispose();
@@ -364,13 +483,22 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_backgrounded) return;
     _active = state == AppLifecycleState.resumed;
-    _screen(reset: !_active);
     if (_active) {
+      _screen();
       _start();
       _checkProgressOnResume();
     } else {
+      // A system prompt takes focus without closing the reader or its immersive window.
+      _keepLight();
       _stop();
+      if (!kDebugMode && state == AppLifecycleState.paused && widget.inBookshelf &&
+          !_checkingProgress && !_loading && _text != null) {
+        final request = _request;
+        unawaited(pauseReadingProgress(db, _url, _writes,
+            () => mounted && !_active && !_backgrounded && request == _request));
+      }
     }
   }
 
@@ -378,30 +506,63 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final request = _request, offset = _position;
     bool current() => mounted && _active && !_loading && !_speaking && _auto == null &&
         _text != null && request == _request && offset == _position && ModalRoute.isCurrentOf(context) == true;
-    if (_checkingProgress || !current()) return;
+    if (!widget.inBookshelf || _checkingProgress || !current()) return;
     _checkingProgress = true;
-    var accepted = false;
     try {
       await _writes;
-      if (!current()) return;
-      await syncSavedBook(db, _url, opening: true, resumed: true, confirm: (chapter, position) async {
-        if (!mounted || !current()) return false;
-        final choice = await showDialog<bool>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            content: Text('远端进度在「$chapter」位置 $position，比本地更靠前。使用远端进度继续阅读？'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('确定')),
-            ],
-          ),
-        );
-        accepted = choice == true && current();
-        return accepted;
-      });
-      if (accepted && current()) await _open(resume: true);
+      if (!mounted || !current()) return;
+      if (await resumeReadingProgress(context, db, _url, current)) await _open(resume: true);
     } catch (error) {
       if (current()) _message('同步失败，继续使用本地进度  $error');
+    } finally {
+      _checkingProgress = false;
+    }
+  }
+
+  Future<void> _cloudProgress(ProgressDirection direction) async {
+    if (_checkingProgress || !widget.inBookshelf) return;
+    if (_auto != null) _automatic();
+    if (_narration != null) setState(_endSpeech);
+    final request = _request, offset = _position, url = _url;
+    bool current() => mounted && _active && !_loading && request == _request && offset == _position &&
+        url == _url && ModalRoute.isCurrentOf(context) == true;
+    _checkingProgress = true;
+    try {
+      await _writes;
+      if (!mounted || !current()) return;
+      final result = await Dav.savedReaderProgress(db, url, direction, current: current, confirm: (chapter, position) async {
+        if (!mounted || !current()) return false;
+        final title = direction == ProgressDirection.overwrite
+            ? context.label('cover_book_progress', '覆盖云端进度') : context.label('get_book_progress', '拉取云端进度');
+        final message = switch (direction) {
+          ProgressDirection.pull => context.label('current_progress_exceeds_cloud', '当前进度超过云端进度，是否同步？'),
+          ProgressDirection.overwrite => '使用当前阅读进度覆盖云端进度？',
+          ProgressDirection.sync => context.label('cloud_progress_exceeds_current', '云端进度超过当前进度，是否同步？'),
+        };
+        final choice = await readerDialog<bool>(context: context, builder: (dialog) => readerAlert(
+          _dialogColors, title, Text('$message\n$chapter  ·  $position'), [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('no', '否'))),
+            TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(dialog.label('dialog_confirm', '确定'))),
+          ],
+        ));
+        return choice == true && current();
+      });
+      if (!mounted || !current()) return;
+      switch (result) {
+        case 'download':
+          _message('已同步最新阅读进度');
+          await _open(resume: true);
+        case 'upload':
+          _message(context.label('upload_book_success', '上传成功'));
+        case 'equal':
+          _message(context.label('sync_book_progress_success', '进度同步成功'));
+        case 'missing':
+          _message('未找到云端阅读进度');
+        case 'hidden':
+          _message('云端章节尚未解锁');
+      }
+    } catch (error) {
+      if (current()) _message('同步失败  $error');
     } finally {
       _checkingProgress = false;
     }
@@ -426,10 +587,17 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _save() {
-    final time = _now;
-    final chapter = _chapter;
-    final offset = _position;
-    _queue(() => db.progress(_book, chapter, offset, time));
+    final time = readerProgressTime(_book);
+    final book = _book, chapter = _savedChapter;
+    final offset = _savedOffset;
+    _queue(() => db.progress(book, chapter, offset, time));
+    if (widget.onIdleBackup != null) {
+      _backupTimer?.cancel();
+      _backupTimer = Timer(const Duration(minutes: 5), () async {
+        await _writes;
+        if (mounted) await widget.onIdleBackup?.call();
+      });
+    }
   }
 
   void _message(String text) {
@@ -450,10 +618,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _fontFamily = systemFamilies[systemTypeface(_style)];
         _message('字体载入失败，使用系统字体  $error');
       }
-      final state = await openReader(db, 'text', _url, recover: widget.onMissingSource);
-      final entries = await db.readingDirectory(state['book']);
+      final state = await openReader(db, 'text', _url, recover: widget.onMissingSource, openPdf: widget.openPdf);
+      final isPdf = PdfChapters.isPdf(state['book']);
+      final entries = isPdf ? await db.directory(state['book']['bookUrl'])
+          : await db.readingDirectory(state['book'], converter: _style['converter'] ?? 0);
       if (!mounted || request != _request) return;
       _beforeJump = null;
+      _previousSearch = null;
       _book = state['book'];
       _url = _book['bookUrl'];
       _source = state['source'];
@@ -473,18 +644,22 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       } on FormatException {
         // Invalid legacy options should not block opening the book.
       }
-      _chapters = entries.take(state['visible']).toList();
+      final visible = entries.take(state['visible']).toList();
+      _pdfPages = isPdf ? visible : null;
+      _chapters = _pdf?.directory(visible) ?? visible;
       if (_chapters.isEmpty && _config['readSimulating'] == true) {
         throw const FormatException('模拟追读暂未解锁章节');
       }
       if (_chapters.isEmpty) throw const FormatException('没有可阅读的章节');
       final int requested = jump?.$1 ?? (resume ? null : widget.chapter) ?? state['index'];
-      final index = _chapters.indexWhere((row) => row['index'] == requested);
+      final index = visible.indexWhere((row) => row['index'] == requested);
       if (index < 0) throw const FormatException('章节已变更');
-      final same = state['chapter']?['url'] == _chapters[index]['url'];
-      await _load(index, keepMenu: keepMenu,
-          position: jump?.$2 ?? (resume ? null : widget.position) ?? (same ? state['position'] : 0));
-      if (!resume && mounted && _text != null && widget.onGridHelp != null) {
+      final same = state['chapter']?['url'] == visible[index]['url'];
+      final int position = jump?.$2 ?? (resume ? null : widget.position) ?? (same ? state['position'] : 0);
+      await _loadRow(index, position, keepMenu: keepMenu);
+      if (!resume && mounted && _text != null && widget.startReading) {
+        _startFromMedia();
+      } else if (!resume && mounted && _text != null && widget.onGridHelp != null) {
         await _grid();
         if (mounted) widget.onGridHelp!();
       }
@@ -499,44 +674,18 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _dictionary(String word) async {
-    try {
-      final rules = (await db.rules('dictRules')).where((r) => r['enabled'] == true).toList();
-      if (!mounted) return;
-      if (rules.isEmpty) {
-        _message('请在规则管理中启用词典');
-        return;
-      }
-      final selected = await showDialog<Map>(
-        context: context,
-        builder: (dialog) => SimpleDialog(
-          title: Text('查询「$word」'),
-          children: [
-            for (final rule in rules)
-              SimpleDialogOption(onPressed: () => Navigator.pop(dialog, rule), child: Text(rule['name'])),
-          ],
-        ),
-      );
-      if (!mounted || selected == null) return;
-      final result = dictionaryLookup(selected, word);
-      await showDialog<void>(
-        context: context,
-        builder: (dialog) => AlertDialog(
-          scrollable: true,
-          title: Text(word),
-          content: FutureBuilder<String>(
-            future: result,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) return Text('${snapshot.error}');
-              if (!snapshot.hasData) return const LinearProgressIndicator();
-              return SelectableText(snapshot.requireData.isEmpty ? '未找到释义' : snapshot.requireData);
-            },
-          ),
-          actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('关闭'))],
-        ),
-      );
-    } catch (error) {
-      _message('$error');
-    }
+    final request = _request;
+    final rules = (await db.rules('dictRules')).where((rule) => rule['enabled'] == true).toList();
+    if (!mounted || request != _request) return;
+    final colors = _dialogColors;
+    await readerDialog<void>(context: context,
+        builder: (_) => DictPanel(colors: colors, rules: rules, word: word));
+  }
+
+  Future<void> _loadRow(int index, int position, {bool keepMenu = false}) {
+    final pdf = _pdf;
+    return _load(pdf?.chapterOf(index) ?? index, keepMenu: keepMenu,
+        position: pdf == null ? position : index % PdfChapters.pagesPerChapter);
   }
 
   Future<void> _load(
@@ -562,53 +711,108 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _position = position;
       _lastPage = last;
       _matches = matches;
+      _spoken = null;
       _text = null;
     });
     try {
       final row = _chapters[index], book = _book;
-      final epub = _epub, source = _source, url = _url;
-      final page = epub ? await db.chapterPage(row) : await chapterSource(db, book, source, _chapters, index);
+      final epub = _epub, source = _source, url = _url, pdf = _pdf;
+      final sizes = <int, Size>{};
+      final ChapterContent page;
+      if (pdf != null) {
+        final images = pdf.images(index);
+        // Lay out the chapter before painting. An unknown first image can incorrectly push the title onto its own page.
+        await readPdf(db, url, (doc) async {
+          for (final (i, src) in images.indexed) {
+            if (!mounted || request != _request) return;
+            sizes[i] = await readPdfPage(doc, int.parse(src), (page) => Size(page.width, page.height));
+          }
+        }, openPdf: widget.openPdf);
+        page = ChapterContent('', images, List.filled(images.length, 0));
+      } else {
+        page = epub ? await db.chapterPage(row) : await chapterSource(
+            db, book, source, _chapters, index, live: () => mounted && request == _request);
+      }
       if (!mounted || request != _request) return;
       final images = page.images;
-      final files = epub || images.isEmpty ? null : (await savedMedia(db, url, index: row['index']))[row['index']];
+      final viewWidth = View.of(context).physicalSize.width.round();
+      final files = epub || pdf != null || images.isEmpty ? null : (await savedMedia(db, url, index: row['index']))[row['index']];
       Future<Uint8List> image(int i, {bool refresh = false}) async {
+        if (pdf != null) return pdfPageImage(db, url, int.parse(images[i]), viewWidth, openPdf: widget.openPdf);
         if (epub) return db.epubImage(url, images[i]);
         if (!refresh && files != null && files.chapter == row['url'] && !files.audio && files.count == images.length) {
           final file = files.file(i);
           if (await file.exists()) return file.readAsBytes();
         }
-        if (source == null) throw const FormatException('未找到当前书源');
-        return sourceImage(images[i], source);
+        final current = _source;
+        if (current == null || current['bookSourceUrl'] != source?['bookSourceUrl']) {
+          throw const FormatException('未找到当前书源');
+        }
+        if ((book['type'] as int) & 64 != 0) {
+          return mangaImage(db, url, row['url'], images[i], current, refresh: refresh);
+        }
+        return sourceImage(images[i], current);
       }
-      final filtered = await db.filteredChapter(book, row, page.text);
-      final body = filtered.text;
+      final int converter = _style['converter'] ?? 0;
+      FilteredChapter filtered = pdf == null
+          ? await db.filteredChapter(book, row, page.text, anchors: page.anchors, converter: converter)
+          : (text: '', titleOffset: null, effective: [], anchors: page.anchors, prefix: 0,
+              onlineSpaces: false, conversion: []);
       if (!mounted || request != _request) return;
-      final anchors = body == page.text ? page.anchors : <int>[];
-      final imagesOnly = body.trim().isEmpty && anchors.isNotEmpty;
-      final String raw = imagesOnly ? '' : body.isEmpty ? _chapter['title'] : body;
-      if (matches != null && (position > raw.length || !raw.startsWith(matches.query, position))) {
-        _matches = null;
-        _message('正文已变更，请重新搜索');
+      TextRange? range, heading;
+      var rawSearch = false;
+      if (matches != null) {
+        final hit = matches.current;
+        final hidden = filtered.titleOffset ?? 0;
+        if (hit.heading) {
+          if (hidden > 0) {
+            final prefix = await ReadingText.create(filtered.text.substring(0, hidden), _style);
+            range = matches.locate(prefix);
+          }
+          if (range == null) heading = matches.locate(ReadingText(hit.title, [], []));
+        } else {
+          final visible = await ReadingText.fromChapter(filtered, _style);
+          range = matches.locate(visible);
+          if (range == null && !matches.useReplace && mounted && request == _request) {
+            final original = await db.filteredChapter(book, row, page.text,
+                anchors: page.anchors, useReplace: false, converter: converter);
+            range = matches.locate(await ReadingText.fromChapter(original, _style));
+            if (range != null) {
+              rawSearch = true;
+              filtered = original;
+            }
+          }
+        }
+        if (!mounted || request != _request) return;
+        if (range == null && heading == null) {
+          _matches = _previousSearch = null;
+          _message('正文已变更，请重新搜索');
+        } else {
+          _previousSearch = matches;
+          _position = position = range?.start ?? 0;
+        }
       }
       final offset = filtered.titleOffset ?? 0;
       // A search hit in the hidden title still needs a visible highlight.
-      final display = await _render(raw, _style, _matches != null && position < offset ? 0 : offset, anchors);
+      final display = await _render(filtered, _style, reveal: range != null && position < offset);
       if (!mounted || request != _request) return;
+      final previousLayout = speaking && _narration != null ? _layout : null;
       setState(() {
         _images = images;
         _loadImage = image;
-        _imagesOnly = imagesOnly;
-        _anchors = anchors;
-        _imageSizes.clear();
+        _imagesOnly = filtered.anchors.isNotEmpty && display.text.length == display.images.length;
+        _filtered = filtered;
+        _imageSizes..clear()..addAll(sizes);
         _figures.clear();
-        _effective = filtered.effective;
-        _titleOffset = filtered.titleOffset;
-        _original = raw;
+        _rawSearch = rawSearch;
+        _headingRange = heading;
+        _searchRange = range;
         _display = display;
         _text = display.text;
         _layout = null;
         _loading = false;
       });
+      if (previousLayout != null) _paginate(previousLayout, saveOnFrame: false);
       _start();
       _prefetch();
     } catch (error) {
@@ -621,24 +825,17 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  Future<ReadingText> _render(String raw, Map style, int hidden, List<int> anchors) async {
-    final display = await ReadingText.create(raw, style, hidden: hidden);
-    return _imageStyle == 'TEXT' ? display.withImages(anchors) : display;
+  Future<ReadingText> _render(FilteredChapter chapter, Map style, {bool reveal = false}) async {
+    final display = await ReadingText.fromChapter(chapter, style, reveal: reveal);
+    if (display.text.isEmpty && chapter.anchors.isEmpty) return ReadingText(_chapter['title'], [], []);
+    return _imageStyle == 'TEXT' ? display.withImages(chapter.anchors) : display;
   }
 
-  void _pictures([int initial = 0, PhotoState? photo]) {
-    final load = _loadImage;
-    showPhotos(context, count: _images.length, initial: initial,
-        load: (i) => photo != null && i == initial ? photo.bytes : load(i));
-  }
+  Future<void> _pictures() => showPhotos(context, count: _images.length, load: _loadImage);
 
   Future<void> _pictureAction(int index, Offset point, PhotoState photo) async {
     final request = _request;
-    final scheme = Theme.of(context).colorScheme;
-    final colors = _colors ?? {
-      'background': scheme.surface.toARGB32(), 'primary': scheme.primary.toARGB32(),
-      'accent': _accent.toARGB32(), 'text': scheme.onSurface.toARGB32(),
-    };
+    final colors = _dialogColors;
     final items = [
       context.label('show', '显示'), context.label('refresh', '刷新'), context.label('action_save', '保存'),
       context.label('menu', '菜单'), context.label('select_folder', '选择文件夹'),
@@ -654,11 +851,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       switch (choice) {
         case 0:
-          _pictures(index, photo);
+          await photo.preview();
         case 1:
           await photo.refresh(() => _loadImage(index, refresh: true));
         case 3:
-          setState(() => _menu = true);
+          _openMenu();
         case 2:
         case 4:
           final save = choice == 2 && _saveImage != null ? _saveImage : await pickExportFolder(context, colors);
@@ -685,36 +882,53 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Widget _illustration(int index) {
     final name = _images[index], url = _url;
     final request = _request;
-    return GestureDetector(
-      onTap: _style['previewImageByClick'] == true ? () => _pictures(index) : null,
-      child: PhotoPanel(
-        key: ValueKey((url, name, index, request)),
-        load: () => _loadImage(index),
-        onHold: (point, photo) => _pictureAction(index, point, photo),
-        label: '本章插图 ${index + 1} / ${_images.length}',
-        fill: _imageStyle != 'DEFAULT',
-        onSize: _imageStyle == 'TEXT' || _imageStyle == 'SINGLE' ? null : (size) {
-          if (!mounted || _request != request || _imageSizes[index] == size) return;
-          setState(() {
-            _imageSizes[index] = size;
-            _layout = null;
-          });
-        },
-      ),
+    return PhotoPanel(
+      key: ValueKey((url, name, index, request)),
+      load: () => _loadImage(index),
+      previewOnTap: _style['previewImageByClick'] == true,
+      antiAlias: widget.antiAlias,
+      onHold: (point, photo) => _pictureAction(index, point, photo),
+      label: _pdfPages == null ? '本章插图 ${index + 1} / ${_images.length}' : '第 ${int.parse(name) + 1} 页',
+      fill: _imageStyle != 'DEFAULT',
+      onSize: _pdfPages != null || _imageStyle == 'TEXT' || _imageStyle == 'SINGLE' ? null : (size) {
+        if (!mounted || _request != request || _imageSizes[index] == size) return;
+        setState(() {
+          _imageSizes[index] = size;
+          _layout = null;
+        });
+      },
     );
   }
 
-  void _endSpeech() {
-    _sleep?.cancel();
-    _sleep = null;
-    _narration?.close();
+  void _publishSpeechProgress() {
+    if (!widget.inBookshelf || _checkingProgress || _loading || _text == null) return;
+    final request = _request, speech = _speech, offset = _position, url = _url;
+    // Stopping from the shelf removes the overlay before disk I/O can
+    // complete. Keep only that final upload valid until the next reader.
+    final host = _backgrounded && _narration == null ? widget.playback : null;
+    final generation = host?._generation;
+    bool current() => host != null ? host._generation == generation :
+        mounted && !_checkingProgress && request == _request && speech == _speech &&
+        url == _url && offset == _position && !_speaking;
+    unawaited(pauseReadingProgress(db, url, _writes, current));
+  }
+
+  void _endSpeech({bool upload = true}) {
+    _speechPanel = false;
+    _pendingTimer = null;
+    final voice = _narration;
+    voice?.close();
     _narration = null;
     _pauseVoice();
+    if (voice != null && upload) _publishSpeechProgress();
+    if (_backgrounded) widget.playback?._finished(this);
   }
 
   void _pauseVoice() {
     _speech++;
     _speaking = false;
+    _spoken = null;
+    _onlineSegment = null;
     _cancelVoice?.call();
     _cancelVoice = null;
     _voice?.stop();
@@ -724,8 +938,22 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     });
   }
 
-  Future<bool> _allowSpeech(Map engine) async {
-    if (!mounted || !_active || _consent != null || ModalRoute.isCurrentOf(context) != true) return false;
+  String _speechWarning(String name) =>
+      '在线朗读会将本书朗读的文字发送至「$name」配置的语音服务。确认信任此规则和服务？';
+
+  Future<bool> _allowSpeech(Map engine, [BuildContext? settings]) async {
+    if (!mounted || !_active || _consent != null) return false;
+    if (settings != null) {
+      if (!settings.mounted || ModalRoute.isCurrentOf(settings) != true) return false;
+      final allowed = await readerDialog<bool>(context: settings, builder: (dialog) => readerAlert(
+        _dialogColors, dialog.label('read_aloud', '朗读'), Text(_speechWarning(engine['name'])), [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('dialog_cancel', '取消'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('使用')),
+        ],
+      ));
+      return allowed == true && mounted && _active && settings.mounted && ModalRoute.isCurrentOf(settings) == true;
+    }
+    if (ModalRoute.isCurrentOf(context) != true) return false;
     final choice = Completer<bool>();
     setState(() => _consent = (engine['name'].toString(), choice));
     final allowed = await choice.future;
@@ -750,7 +978,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              Text('在线朗读会将本书朗读的文字发送至「$name」配置的语音服务。确认信任此规则和服务？'),
+              Text(_speechWarning(name)),
               OverflowBar(
                 alignment: MainAxisAlignment.end,
                 children: [
@@ -790,54 +1018,71 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     return true;
   }
 
-  Future<void> _chooseEngine() async {
+  Future<void> _chooseEngine([BuildContext? settings]) async {
+    final url = _url;
+    bool current() => mounted && _active && url == _url &&
+        (settings == null || settings.mounted) && ModalRoute.isCurrentOf(settings ?? context) == true;
     try {
       final tts = _tts ??= FlutterTts();
       final voices = <Map>[];
-      final packages = <String>[];
+      final packages = <String, String>{};
       try {
         final available = await tts.getVoices;
         if (available is List) {
           voices.addAll(available.whereType<Map>().where((v) => v['name'] is String && v['locale'] is String));
         }
-        final installed = await tts.getEngines;
-        if (installed is List) packages.addAll(installed.whereType<String>());
       } on PlatformException {
         // Some Android engines only expose their default voice.
       }
+      try {
+        final installed = await tts.getEngines;
+        if (installed is List) {
+          final labels = androidSpeechLabels();
+          for (final package in installed.whereType<String>().where((name) => name.isNotEmpty)) {
+            packages[package] = labels[package] ?? package;
+          }
+        }
+      } on PlatformException {
+        // System default and online engines are still available.
+      }
       final engines = await db.speechEngines();
-      if (!mounted) return;
-      var onlyBook = _bookSpeech != null;
-      final selected = await showDialog<Object>(
-        context: context,
-        builder: (dialog) => StatefulBuilder(builder: (_, update) => SimpleDialog(
-          title: Text(dialog.label('speak_engine', '朗读引擎')),
-          children: [
-            SwitchListTile(
-              title: const Text('仅本书使用此引擎'),
-              value: onlyBook,
-              onChanged: (value) => update(() => onlyBook = value),
-            ),
-            for (final name in ['', ...packages])
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(dialog, name),
-                child: Text(name.isEmpty ? '系统默认语音' : name),
-              ),
-            for (final engine in engines)
-              SimpleDialogOption(onPressed: () => Navigator.pop(dialog, engine), child: Text(engine['name'])),
-            for (final (i, voice) in voices.indexed)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(dialog, i),
-                child: Text("${voice['locale']}  ${voice['name']}（本次）"),
-              ),
-          ],
-        )),
+      if (!mounted || !current()) return;
+      final saved = speechChoice(_bookSpeech ?? _style['ttsEngine']);
+      final id = saved == null ? 'sys:' : int.tryParse(saved) != null ? saved : "sys:${jsonDecode(saved)['value']}";
+      // Keep this window dimmed while its transparent overflow menu is open.
+      final result = await showDialog<SpeechEngineSelection>(
+        context: context, barrierColor: const Color(0x99000000),
+        builder: (_) => SpeechEnginePicker(
+          db: db, colors: _dialogColors, selected: id,
+          packages: packages, voices: voices, engines: engines, importRules: widget.onImportSpeech,
+          changed: (rows) {
+            final active = _engine;
+            if (!mounted || active == null || rows.any((row) => row['id'] == active['id'] &&
+                row['lastUpdateTime'] == active['lastUpdateTime'])) {
+              return;
+            }
+            // An edit or import invalidates the previous permission to send text.
+            setState(() {
+              if (_narration != null) _endSpeech();
+              _engine = null;
+              _voiceReady = false;
+            });
+          },
+        ),
       );
-      if (!mounted || selected == null) return;
+      if (!mounted || result == null || !current()) return;
+      final selected = result.value, onlyBook = result.onlyBook;
       final engine = selected is Map ? selected : null;
-      if (engine != null && !await _allowSpeech(engine)) return;
-      if (!mounted) return;
-      _endSpeech();
+      if (engine != null) {
+        if (settings != null && !settings.mounted) return;
+        if (!await _allowSpeech(engine, settings) || !current()) return;
+        final rows = await db.speechEngines();
+        if (!current()) return;
+        if (!rows.any((row) => row['id'] == engine['id'] && row['lastUpdateTime'] == engine['lastUpdateTime'])) {
+          throw const FormatException('语音服务已变更，请重新选择');
+        }
+      }
+      if (_narration != null) setState(_endSpeech);
       if (selected is int) {
         final voice = voices[selected];
         final selectedVoice = <String, String>{'name': voice['name'], 'locale': voice['locale']};
@@ -851,7 +1096,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           _selectedVoice = null;
         }
         final choice = engine != null ? '${engine['id']}' : jsonEncode({
-          'title': selected == '' ? '系统默认' : selected, 'value': selected,
+          'title': result.title, 'value': selected,
         });
         if (onlyBook || _bookSpeech != null) {
           await db.bookSpeech(_book, onlyBook ? choice : null);
@@ -874,77 +1119,181 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
-  Future<void> _speechRate() async {
-    var system = _followSystem;
-    var byPage = _style['readAloudByPage'] == true;
-    int minutes = _style['ttsTimer'] ?? 0;
-    int speed = _style['ttsSpeechRate'] ?? 5;
-    final apply = await readerSheet<bool>(
-      context,
-      StatefulBuilder(builder: (context, update) => SafeArea(
-        child: ListView(shrinkWrap: true, children: [
-          SwitchListTile(
-            title: const Text('按页分段朗读'),
-            value: byPage,
-            onChanged: (value) => update(() => byPage = value),
-          ),
-          Text(minutes == 0 ? '默认不定时' : '默认朗读 $minutes 分钟后停止', textAlign: TextAlign.center),
-          Slider(
-            semanticFormatterCallback: (value) => '${value.round()} 分钟',
-            value: minutes.toDouble(),
-            max: 180,
-            divisions: 180,
-            onChanged: (value) => update(() => minutes = value.round()),
-          ),
-          SwitchListTile(
-            title: const Text('跟随系统语速'),
-            subtitle: const Text('在线朗读跟随系统时使用 1 倍速'),
-            value: system,
-            onChanged: (value) => update(() => system = value),
-          ),
-          if (!system) ...[
-            Text('${(speed + 5) / 10} 倍'),
-            Slider(
-              value: speed.toDouble(),
-              max: 45,
-              divisions: 45,
-              onChanged: (value) => update(() => speed = value.round()),
-            ),
-          ],
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('应用')),
-        ]),
-      )),
-    );
-    if (!mounted || apply != true) return;
+  Future<void> _applyRate(bool system, int speed) async {
     final resume = _speaking;
     if (resume) _pauseSpeech();
+    final request = _speech;
+    bool current() => mounted && request == _speech;
     try {
       final tts = _tts;
       if (system && !_followSystem && tts != null) {
         // Android restores its system rate when the engine is initialized.
-        await tts.setEngine(_systemPackage ?? await tts.getDefaultEngine);
+        final package = _systemPackage ?? await tts.getDefaultEngine;
+        if (!current()) return;
+        await tts.setEngine(package);
+        if (!current()) return;
         if (_selectedVoice case final voice?) await tts.setVoice(voice);
       }
-      if (!mounted) return;
-      setState(() => _style = {
-        ..._style,
-        'ttsSpeechRate': speed,
-        'ttsFollowSys': system,
-        'readAloudByPage': byPage,
-        'ttsTimer': minutes,
-      });
+      if (!current()) return;
+      setState(() => _style = {..._style, 'ttsSpeechRate': speed, 'ttsFollowSys': system});
       widget.onStyle(_style);
     } catch (error) {
-      _message('语速设置失败  $error');
+      if (current()) _message('语速设置失败  $error');
     } finally {
-      if (mounted && resume && _narration != null) _speak();
+      if (current() && resume && _narration != null) _speak();
     }
+  }
+
+  Future<String> _speechEngineName() async {
+    final saved = speechChoice(_bookSpeech ?? _style['ttsEngine']);
+    String engine = _engine?['name'] ?? _selectedVoice?['name'] ?? '';
+    if (engine.isEmpty && saved != null) {
+      if (int.tryParse(saved) == null) {
+        final choice = jsonDecode(saved);
+        engine = choice['title'].isNotEmpty ? choice['title'] : choice['value'];
+      } else {
+        try {
+          final engines = await db.speechEngines();
+          engine = engines.where((item) => '${item['id']}' == saved).firstOrNull?['name'] ?? '';
+        } catch (error, stack) {
+          diagnostics.record('读取朗读引擎', error, stack);
+        }
+        if (engine.isEmpty) engine = '已保存的语音不可用';
+      }
+    }
+    return engine;
+  }
+
+  Future<void> _speechSettings() async {
+    var engine = await _speechEngineName();
+    if (!mounted) return;
+    final saveAudio = widget.saveAudio;
+    final colors = _dialogColors;
+    final values = <String, bool>{
+      if (saveAudio != null) ...{
+        'ignoreAudioFocus': db.ignoreAudioFocus,
+        'pauseReadAloudWhilePhoneCalls': db.pauseReadAloudWhilePhoneCalls,
+        'readAloudWakeLock': db.readAloudWakeLock,
+      },
+      'mediaButtonPerNext': _style['mediaButtonPerNext'] == true,
+      'systemMediaControlCompatibilityChange': _style['systemMediaControlCompatibilityChange'] == true,
+      'readAloudByPage': _style['readAloudByPage'] == true,
+      'streamReadAloudAudio': _style['streamReadAloudAudio'] == true,
+    };
+    var saving = false;
+    await readerDialog<void>(context: context, builder: (dialog) =>
+        StatefulBuilder(builder: (dialog, update) {
+      String label(String key, String fallback) => dialog.label(key, fallback);
+      Map row(String key, String title, String summary, {bool enabled = true}) => {
+        'key': key, 'title': title, 'summary': summary, 'value': values[key], 'enabled': enabled && !saving,
+      };
+      Future<void> activate(Map item) async {
+        if (saving || !mounted) return;
+        final String key = item['key'];
+        if (key == 'appTtsEngine') {
+          update(() => saving = true);
+          try {
+            await _chooseEngine(dialog);
+            if (mounted && dialog.mounted) engine = await _speechEngineName();
+          } finally {
+            if (dialog.mounted) update(() => saving = false);
+          }
+          return;
+        }
+        if (key == 'sysTtsConfig') {
+          final failed = label('tip_cannot_jump_setting_page', '无法打开系统 TTS 设置');
+          try {
+            await openAndroidSpeechSettings();
+          } catch (_) {
+            _message(failed);
+          }
+          return;
+        }
+        final value = !values[key]!;
+        if (key == 'mediaButtonPerNext' || key == 'readAloudByPage' || key == 'streamReadAloudAudio' ||
+            key == 'systemMediaControlCompatibilityChange') {
+          // Only segmentation and streaming require reloading the utterance.
+          final restart = _speaking && (key == 'readAloudByPage' || key == 'streamReadAloudAudio');
+          if (restart) _pauseSpeech();
+          setState(() => _style = {..._style, key: value});
+          widget.onStyle(_style);
+          if (key == 'systemMediaControlCompatibilityChange') _narration?.systemControls(value);
+          update(() => values[key] = value);
+          if (restart) _speak();
+          return;
+        }
+        update(() => saving = true);
+        try {
+          if (key == 'readAloudWakeLock') _narration?.updateLocks(value);
+          await saveAudio!(key, value);
+          values[key] = value;
+        } catch (error) {
+          if (key == 'readAloudWakeLock') _narration?.updateLocks(!value);
+          _message('设置朗读失败  $error');
+        } finally {
+          if (dialog.mounted) update(() => saving = false);
+        }
+      }
+
+      return Center(child: FractionallySizedBox(widthFactor: .9, child: AloudPreferences(
+        activate: activate,
+        config: {
+          ...colors, 'summary': colors['summary'] ?? colors['secondary'] ?? colors['text'],
+          'labels': {'title': label('aloud_config', '朗读设置')},
+          'items': [
+            if (saveAudio != null) ...[
+              row('ignoreAudioFocus', label('ignore_audio_focus_title', '忽略音频焦点'),
+                  label('ignore_audio_focus_summary', '允许与其他应用同时播放音频')),
+              row('pauseReadAloudWhilePhoneCalls', label('pause_read_aloud_while_phone_calls_title', '来电期间暂停朗读'),
+                  label('pause_read_aloud_while_phone_calls_summary', '忽略音频焦点时，检测到系统响铃或通话音频模式就暂停朗读。'),
+                  enabled: values['ignoreAudioFocus']!),
+              row('readAloudWakeLock', label('read_aloud_wake_lock', '朗读服务唤醒锁'),
+                  label('read_aloud_wake_lock_summary', '开启朗读时启用唤醒锁')),
+            ],
+            row('systemMediaControlCompatibilityChange',
+                label('system_media_control_compatibility_change', '系统媒体控件兼容性更改'),
+                label('system_media_control_compatibility_change_summary', '锁屏不显示系统媒体控件时可以尝试开启')),
+            row('mediaButtonPerNext', label('pref_media_button_per_next', '媒体按钮•上一首|下一首'),
+                label('pref_media_button_per_next_summary', '上一段|下一段/上一章|下一章')),
+            row('readAloudByPage', label('read_aloud_by_page', '按页分段朗读'),
+                label('read_aloud_by_page_summary', '及时翻页，翻页时会停顿一下')),
+            row('streamReadAloudAudio', label('stream_read_aloud_audio', '流式播放音频'),
+                label('stream_read_aloud_audio_summary', '边下边播，仅在线语音有效')),
+            row('appTtsEngine', label('speak_engine', '朗读引擎'),
+                engine.isEmpty ? label('system_tts', '系统 TTS') : engine),
+            if (Platform.isAndroid)
+              row('sysTtsConfig', label('sys_tts_config', '系统 TTS 设置'),
+                  label('sys_tts_config_summary', '打开系统 TTS 设置界面')),
+          ],
+        },
+      )));
+    }));
   }
 
   void _pauseSpeech() => _narration?.pause();
 
-  Future<void> _skipSpeech(int direction) async {
-    if (!mounted || _loading || _index + direction < 0 || _index + direction >= _chapters.length) return;
+  Future<void> _skipSpeech(int direction, {bool? byChapter}) async {
+    if (!mounted || _loading || _text == null) return;
+    final chapters = byChapter ?? _style['mediaButtonPerNext'] == true;
+    if (_narration == null) return;
+    Iterable<int> paragraphs() => narrationParagraphs(_text!,
+        pages: _style['readAloudByPage'] == true && _layout != null ? _starts : const []);
+    if (!chapters) {
+      final starts = paragraphs().toList();
+      final current = _display.rendered(_position);
+      final target = starts.lastIndexWhere((start) => start <= current) + direction;
+      if (target >= 0 && target < starts.length) {
+        _pauseSpeech();
+        _position = _display.original(starts[target]);
+        await _speak();
+        return;
+      }
+    }
+    if (_index + direction < 0) return;
+    if (_index + direction >= _chapters.length) {
+      setState(_endSpeech);
+      return;
+    }
     final voice = _narration;
     _pauseSpeech();
     await _load(_index + direction, speaking: true);
@@ -953,22 +1302,128 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       setState(_endSpeech);
       return;
     }
+    if (!chapters && direction < 0) _position = _display.original(paragraphs().lastOrNull ?? 0);
     _speak();
   }
 
+  // The dialog's chapter and contents buttons keep a paused session paused.
+  Future<void> _speechChapter(int index, int position) async {
+    final voice = _narration;
+    if (voice == null) return _loadRow(index, position);
+    final resume = _speaking;
+    if (resume) _pauseSpeech();
+    final request = _speech;
+    await _load(index, position: position, speaking: true);
+    if (!mounted || _speech != request || _narration != voice) return;
+    if (_text == null) return setState(_endSpeech);
+    voice.chapter(_book, _chapter);
+    if (resume) {
+      _speak();
+    } else {
+      _save();
+    }
+  }
+
   void _sleepIn(int minutes) {
-    _sleep?.cancel();
-    setState(
-      () => _sleep = minutes == 0
-          ? null
-          : Timer(Duration(minutes: minutes), () {
-              if (mounted) setState(_endSpeech);
-            }),
-    );
+    final voice = _narration;
+    if (voice == null) {
+      setState(() => _pendingTimer = minutes);
+    } else {
+      voice.timer.set(minutes);
+    }
+  }
+
+  void _toggleSpeech() {
+    if (_speaking && _narration != null) {
+      _pauseSpeech();
+    } else {
+      _speak();
+    }
+  }
+
+  void _openSpeechPanel() {
+    setState(() {
+      _menu = _closingMenu = false;
+      _speechPanel = true;
+    });
+  }
+
+  void _closeSpeechPanel() => setState(() {
+    _speechPanel = false;
+    _pendingTimer = null;
+  });
+
+  void _backgroundSpeech() {
+    final host = widget.playback;
+    if (host == null || !widget.inBookshelf || _narration == null) {
+      _closeSpeechPanel();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ModalRoute.isCurrentOf(context) == true) Navigator.maybePop(context);
+      });
+      return;
+    }
+    if (ModalRoute.isCurrentOf(context) != true || !Navigator.canPop(context)) return;
+    _backgrounded = true;
+    _speechPanel = _active = false;
+    _wheel?.cancel();
+    _screen(reset: true);
+    _stop();
+    host._hide(this);
+  }
+
+  void _returnToReader() {
+    _backgrounded = false;
+    _active = !Platform.isAndroid || WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (_active) {
+      _screen();
+      _start();
+    }
+  }
+
+  Widget _speechControls() => NarrationPanel(
+    playing: _speaking, minutes: _narration?.timer.minutes ?? _pendingTimer ?? _style['ttsTimer'] ?? 0,
+    followSystem: _followSystem, speed: _style['ttsSpeechRate'] ?? 5,
+    background: _panelColor, accent: _accent, colors: _dialogColors,
+    onToggle: _toggleSpeech, onStop: () => setState(_endSpeech),
+    onMenu: () => _openMenu(main: true), onSettings: _speechSettings, onContents: _contents,
+    onBackground: _backgroundSpeech, onRate: _applyRate, onTimer: _sleepIn,
+    onSaveTimer: (minutes) {
+      setState(() => _style = {..._style, 'ttsTimer': minutes});
+      widget.onStyle(_style);
+    },
+    onParagraph: (direction) => _skipSpeech(direction, byChapter: false),
+    onChapter: (direction) {
+      final next = _index + direction;
+      if (!_loading && next >= 0 && next < _chapters.length) _speechChapter(next, 0);
+    },
+  );
+
+  void _speechProgress(int request, int offset) {
+    if (!mounted || request != _speech || _layout == null || _page + 1 >= _starts.length) return;
+    // TTSReadAloudService advances only after the range passes the page start.
+    if (offset <= _starts[_page + 1]) return;
+    setState(() {
+      _page = _starts.lastIndexWhere((start) => start < offset);
+      _position = _display.original(_starts[_page]);
+    });
+    _save();
+  }
+
+  AudioPlayer _onlinePlayer() {
+    final player = AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
+    _voiceProgress = player.positionStream.listen((elapsed) {
+      final segment = _onlineSegment;
+      if (segment == null || !player.playing) return;
+      final (request, start, length) = segment;
+      final offset = onlineSpeechOffset(length, elapsed, player.duration);
+      if (offset != null) _speechProgress(request, start + offset);
+    });
+    return player;
   }
 
   Future<void> _speak() async {
     if (_loading || _text == null) return;
+    if (_pdfPages != null) return _message('当前 PDF 没有可朗读的文字');
     if (_speaking) {
       setState(_endSpeech);
       return;
@@ -983,70 +1438,93 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _matches = null;
         _menu = false;
       });
-      if (_narration == null && _style['ttsTimer'] != null) _sleepIn(_style['ttsTimer']);
-      final voice = _narration ??= Narration(
+      final started = _narration == null;
+      late final Narration voice;
+      voice = _narration ??= Narration(
+        library: widget.library,
+        onTimer: () {
+          if (mounted) setState(() {});
+        },
         onPause: () {
-          if (mounted && _speaking) setState(_pauseVoice);
+          if (!mounted || _narration != voice || !_speaking) return;
+          setState(_pauseVoice);
+          _publishSpeechProgress();
         },
         play: () {
-          if (mounted && !_speaking) _speak();
+          if (mounted && _narration == voice && !_speaking) _speak();
         },
         stop: () {
-          if (mounted) setState(_endSpeech);
+          if (mounted && _narration == voice) setState(_endSpeech);
         },
         skip: _skipSpeech,
+        skipChapter: (direction) => _skipSpeech(direction, byChapter: true),
+        systemControls: _style['systemMediaControlCompatibilityChange'] == true,
       );
-      await voice.resume();
+      if (started) {
+        final int? minutes = _pendingTimer ?? _style['ttsTimer'];
+        _pendingTimer = null;
+        if (minutes != null) _sleepIn(minutes);
+      }
+      await voice.resume(_book, _chapter, systemVoice: _engine == null);
       if (!mounted || request != _speech) return;
+      if (started && Platform.isAndroid) voice.cover(widget.cachedCover?.call(_book));
       final engine = _engine;
       final tts = engine == null ? (_tts ??= FlutterTts()) : null;
       await tts?.awaitSpeakCompletion(true);
-      var layout = _layout;
       while (mounted && request == _speech && _text != null) {
-        voice.chapter(_book, _chapter);
         if (!_followSystem) await tts?.setSpeechRate(_rate / 20);
         if (!mounted || request != _speech || _text == null) return;
         final body = _display.images.isEmpty ? _text! : _text!.replaceAll('\ufffc', ' ');
-        layout = _layout ?? layout;
-        // Screen-off playback can enter a new chapter before Flutter draws another frame.
-        final pages = _style['readAloudByPage'] != true || layout == null
-            ? const <int>[]
-            : _layout != null
-            ? _starts
-            : spreadOffsets(pageOffsets(body, layout.$1, layout.$2, layout.$3, layout.$4, spacing: layout.$6, glyphHeight: layout.$7),
-                layout.$5 != null);
+        final pages = _style['readAloudByPage'] == true && _layout != null ? _starts : const <int>[];
         for (final (start, text) in narrationSegments(body, _display.rendered(_position), pages: pages)) {
           if (!mounted || request != _speech) return;
           setState(() {
+            // An engine may split a paragraph into shorter utterances. Android
+            // colors the entire visible paragraph, including the lines above.
+            final end = body.indexOf('\n', start);
+            _spoken = TextRange(start: body.lastIndexOf('\n', start) + 1, end: end < 0 ? body.length : end);
             _position = _display.original(start);
             if (_layout != null) _page = _starts.lastIndexWhere((p) => p <= start).clamp(0, _starts.length - 1);
           });
           _save();
           if (engine == null) {
-            final ok = await tts!.speak(text);
-            if (!mounted || request != _speech) return;
-            if (ok != 1) throw const FormatException('无法朗读，请检查系统语音引擎');
+            // Like Android, skip a failed utterance and continue with the next.
+            await speakSystemText(tts!, text, onProgress: (offset) => _speechProgress(request, start + offset));
           } else {
-            final bytes = await onlineSpeech(engine, text, _rate, (cancel) {
+            final streaming = _style['streamReadAloudAudio'] == true ? OnlineSpeechStream(engine, text, _rate) : null;
+            void register(void Function() cancel) {
               if (request != _speech) {
                 cancel();
               } else {
                 _cancelVoice = cancel;
               }
-            });
-            if (!mounted || request != _speech) return;
-            final player = _voice ??= AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
-            await player.setAudioSource(
-              AudioSource.uri(Uri.dataFromBytes(bytes, mimeType: engine['contentType'] ?? 'audio/mpeg')),
-            );
-            if (!mounted || request != _speech) return;
-            await player.play();
-            if (mounted && request == _speech) await player.pause();
+            }
+            try {
+              if (streaming != null) register(streaming.cancel);
+              final audio = streaming ?? AudioSource.uri(Uri.dataFromBytes(
+                await onlineSpeech(engine, text, _rate, register), mimeType: engine['contentType'] ?? 'audio/mpeg',
+              ));
+              if (!mounted || request != _speech) return;
+              final player = _voice ??= _onlinePlayer();
+              await player.setAudioSource(audio);
+              if (!mounted || request != _speech) return;
+              _onlineSegment = (request, start, text.length);
+              await player.play();
+              if (mounted && request == _speech) await player.pause();
+              if (streaming?.failure case final error?) throw error;
+            } finally {
+              streaming?.cancel();
+              if (request == _speech) {
+                _onlineSegment = null;
+                _cancelVoice = null;
+              }
+            }
           }
         }
         if (!mounted || request != _speech) return;
         if (_index + 1 < _chapters.length) {
           await _load(_index + 1, speaking: true);
+          if (mounted && request == _speech && _text != null) voice.chapter(_book, _chapter);
         } else {
           break;
         }
@@ -1066,6 +1544,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Map? get _colors => context.findAncestorWidgetOfExactType<ReaderTheme>()?.config;
+  Map get _dialogColors {
+    final scheme = Theme.of(context).colorScheme;
+    return _colors ?? {
+      'background': scheme.surface.toARGB32(), 'primary': scheme.primary.toARGB32(),
+      'accent': _accent.toARGB32(), 'text': scheme.onSurface.toARGB32(),
+    };
+  }
+
   Color get _accent => Color(_colors?['accent'] ?? Theme.of(context).primaryColor.toARGB32());
 
   SliderThemeData get _sliderTheme => SliderTheme.of(context).copyWith(
@@ -1074,10 +1560,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     tickMarkShape: SliderTickMarkShape.noTickMark,
     trackShape: const RectangularSliderTrackShape(),
     trackHeight: 2,
-    inactiveTrackColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: .2),
+    inactiveTrackColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: .16),
   );
 
-  Widget _brightnessBar(double barHeight) {
+  Widget _brightnessBar() {
     final theme = Theme.of(context);
     final right = _style['brightnessVwPos'] == true;
     final automatic = _style['brightnessAuto'] != false;
@@ -1086,43 +1572,52 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (key == 'brightnessAuto') _brightness();
       widget.onStyle(_style);
     }
-    return Positioned(
-      top: barHeight + 16, bottom: 182, left: right ? null : 16, right: right ? 16 : null, width: 44,
-      child: Material(
-        borderRadius: BorderRadius.circular(16),
-        color: _menuColor.withValues(alpha: .85),
-        child: Column(children: [
-          IconButton(
-            constraints: const BoxConstraints.tightFor(height: 44),
-            tooltip: automatic ? '关闭自动亮度' : '开启自动亮度',
-            icon: ImageIcon(const AssetImage('assets/navigation/brightness_auto.png'),
-                color: automatic ? _accent : theme.disabledColor),
-            onPressed: () => toggle('brightnessAuto', !automatic),
-          ),
-          Expanded(child: SliderTheme(data: _sliderTheme, child: RotatedBox(quarterTurns: 3, child: StatefulBuilder(
-            builder: (_, update) => Slider(
-              max: 255, value: (_style[_brightnessKey] ?? 100).toDouble(),
-              activeColor: _accent,
-              onChanged: automatic ? null : (value) {
-                update(() => _style = {..._style, _brightnessKey: value.round()});
-                _brightness();
-              },
-              onChangeEnd: (_) => widget.onStyle(_style),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Align(alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+        child: SizedBox(width: 44, child: Material(
+          borderRadius: BorderRadius.circular(16),
+          color: _menuColor.withValues(alpha: .8),
+          child: Column(children: [
+            IconButton(
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              tooltip: automatic ? '关闭自动亮度' : '开启自动亮度',
+              icon: ImageIcon(const AssetImage('assets/navigation/brightness_auto.png'),
+                  color: automatic ? _accent : theme.disabledColor),
+              onPressed: () => toggle('brightnessAuto', !automatic),
             ),
-          )))),
-          IconButton(
-            constraints: const BoxConstraints.tightFor(height: 44),
-            tooltip: right ? '亮度条移到左侧' : '亮度条移到右侧',
-            icon: ImageIcon(const AssetImage('assets/navigation/swap_horiz.png'), color: _menuText),
-            onPressed: () => toggle('brightnessVwPos', !right),
-          ),
-        ]),
-      ),
+            Expanded(child: SliderTheme(data: _sliderTheme.copyWith(
+              thumbShape: const ReaderSliderThumb(),
+              disabledThumbColor: theme.colorScheme.onSurface.withValues(alpha: .26),
+              disabledActiveTrackColor: theme.colorScheme.onSurface.withValues(alpha: .07),
+              disabledInactiveTrackColor: theme.colorScheme.onSurface.withValues(alpha: .07),
+            ), child: RotatedBox(quarterTurns: 3, child: StatefulBuilder(
+              builder: (_, update) => Slider(
+                max: 255, value: (_style[_brightnessKey] ?? 100).toDouble(),
+                activeColor: _accent,
+                onChanged: automatic ? null : (value) {
+                  update(() => _style = {..._style, _brightnessKey: value.round()});
+                  _brightness();
+                },
+                onChangeEnd: (_) => widget.onStyle(_style),
+              ),
+            )))),
+            IconButton(
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              tooltip: right ? '亮度条移到左侧' : '亮度条移到右侧',
+              icon: ImageIcon(const AssetImage('assets/navigation/swap_horiz.png'), color: _menuText),
+              onPressed: () => toggle('brightnessVwPos', !right),
+            ),
+          ]),
+        ))),
     );
   }
 
   bool get _followPaper => _style['readBarStyleFollowPage'] == true && _paper['image'] == null;
-  Color get _menuText => _followPaper ? Color(_paper['color']) : Theme.of(context).colorScheme.onSurface;
+  Color get _menuText => _followPaper ? Color(_paper['color']) :
+      Theme.of(context).brightness == Brightness.dark ? Colors.white : const Color(0xde000000);
   Color get _menuColor => _followPaper ? Color(_paper['background']) : _panelColor;
   Color get _panelColor => Color(_colors?['bottom'] ?? (Theme.of(context).brightness == Brightness.dark
       ? Theme.of(context).scaffoldBackgroundColor.toARGB32() : 0xffebeef7));
@@ -1133,24 +1628,28 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ImageIcon(AssetImage('assets/navigation/$asset.png'), size: size, color: text);
     Widget floating(String asset, String label, VoidCallback action) => FloatingActionButton.small(
       heroTag: null, tooltip: label, backgroundColor: _menuColor,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       shape: const CircleBorder(), elevation: 2, onPressed: action, child: icon(asset, 24),
     );
     Widget entry(String asset, String label, VoidCallback action, {VoidCallback? hold, String? tooltip}) =>
-        Tooltip(message: tooltip ?? label, child: InkWell(
+        Expanded(child: Center(child: Tooltip(message: tooltip ?? label, child: InkWell(
           onTap: action, onLongPress: hold,
           child: SizedBox(width: 60, height: 48, child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               icon(asset, 20),
               const SizedBox(height: 3),
-              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: text))),
+              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, height: 1.5, letterSpacing: 0, color: text))),
               const SizedBox(height: 7),
             ],
           )),
-        ));
+        ))));
     Widget chapter(String label, int delta) => Tooltip(message: label, child: TextButton(
       onPressed: _index + delta < 0 || _index + delta >= _chapters.length ? null : () => _load(_index + delta),
-      style: TextButton.styleFrom(foregroundColor: text),
+      style: TextButton.styleFrom(foregroundColor: text, disabledForegroundColor: text,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          textStyle: const TextStyle(fontSize: 14, letterSpacing: 0, fontWeight: FontWeight.normal)),
       child: Text(label),
     ));
     return Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1174,9 +1673,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             chapter(context.label('next_chapter', '下一章'), 1),
           ]),
         ),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        Row(children: [
           entry('toc', context.label('chapter_list', '目录'), _contents),
-          entry('read_aloud', _speaking ? '停止朗读' : context.label('read_aloud', '朗读'), _speak, hold: _speechRate),
+          entry('read_aloud', context.label('read_aloud', '朗读'), () {
+            if (_speaking && _narration != null) _closeMenu();
+            _toggleSpeech();
+          }, hold: _openSpeechPanel),
           entry('interface_setting', context.label('interface_setting', '界面'), _settings),
           entry('settings', context.label('setting', '设置'), () => _settings(appearance: false),
               tooltip: context.label('read_config', '阅读设置')),
@@ -1233,7 +1735,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   void _closeSearch() {
-    if ((_titleOffset ?? 0) > _display.hidden) {
+    if (_rawSearch || _headingRange != null || (_titleOffset ?? 0) > _display.hidden) {
       _load(_index, position: _position);
     } else {
       setState(() => _matches = null);
@@ -1241,6 +1743,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _back() async {
+    if (_speechPanel) return _closeSpeechPanel();
     if (_matches != null || _beforeJump != null) {
       final target = _beforeJump;
       if (target != null) {
@@ -1264,6 +1767,13 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  int _imageOffset(int page) {
+    if (_pdfPages == null) return page;
+    if (_inline.isNotEmpty) return _starts[page].clamp(0, _images.length - 1);
+    final column = page * (_columns == null ? 1 : 2);
+    return _figures[column]?.$1 ?? 0;
+  }
+
   void _turn(int delta) {
     _keepLight();
     if (_text == null || _layout == null) return;
@@ -1274,7 +1784,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     } else {
       setState(() {
         _page = next;
-        _position = _imagesOnly ? next : _display.original(_starts[next]);
+        _position = _imagesOnly ? _imageOffset(next) : _display.original(_starts[next]);
         _menu = false;
       });
       _save();
@@ -1285,29 +1795,88 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       _text!.substring(_starts[_page], _page + 1 < _starts.length ? _starts[_page + 1] : _text!.length);
 
   Future<void> _mark([int? selection, String? quote]) async {
-    final chapter = _chapter;
-    final position = _imagesOnly ? _page : _display.original(selection ?? _starts[_page]);
-    final text = quote ?? _pageText.replaceAll('\ufffc', ' ').trim();
+    final chapter = _savedChapter;
+    final position = _pdfPages != null ? 0 : _imagesOnly ? _page : _display.original(selection ?? _starts[_page]);
+    final text = _pdfPages != null ? chapter['title'] : quote ?? _pageText.replaceAll('\ufffc', ' ').trim();
     await showDialog<void>(
       context: context,
       builder: (_) => BookmarkEditorPanel(
-        item: {'chapterName': chapter['title'], 'content': '', 'bookText': text, 'canDelete': false},
-        write: (_, row) async {
-          await db.bookmark(chapter, position, row['bookText'], row['content']);
-          if (mounted) _message('书签已保存');
-        },
+        item: {'chapterName': _chapter['title'], 'content': '', 'bookText': text, 'canDelete': false},
+        write: (_, row) => db.bookmark(chapter, position, row['bookText'], row['content']),
       ),
     );
   }
 
-  Future<void> _search() async {
+  void _toggleSelectionSpeech() {
+    final continuous = _style['contentSelectSpeakMod'] != 1;
+    _style = {..._style, 'contentSelectSpeakMod': continuous ? 1 : 0};
+    widget.onStyle(_style);
+    _message(continuous ? '切换为从选择的地方开始一直朗读' : '切换为朗读选择内容');
+  }
+
+  Future<void> _selection(ReaderSelection action, int start, String raw) async {
+    final word = raw.trim();
+    if (word.isEmpty || _loading) return;
+    final request = _request;
+    final from = start + raw.indexOf(word);
+    try {
+      switch (action) {
+        case ReaderSelection.replace:
+          final pattern = const LineSplitter().convert(word).map((line) => line.trim()).join('\n');
+          final scope = [_book['name'], if (_source != null) _book['origin']].join(';');
+          final changed = await editReplacement(context, db, null, _dialogColors, pattern: pattern, scope: scope);
+          if (changed && mounted && request == _request) await _load(_index, position: _position);
+        case ReaderSelection.copy:
+          await Clipboard.setData(ClipboardData(text: raw));
+        case ReaderSelection.bookmark:
+          await _mark(from, word);
+        case ReaderSelection.aloud:
+          if (_narration != null || _speaking) setState(_endSpeech);
+          if (_style['contentSelectSpeakMod'] == 1) {
+            _position = _display.original(from);
+            await _speak();
+          } else {
+            _auto?.cancel();
+            _auto = null;
+            final id = ++_speech;
+            final tts = _tts ??= FlutterTts();
+            setState(() => _speaking = true);
+            try {
+              await tts.awaitSpeakCompletion(true);
+              for (final part in utterances(word)) {
+                if (!mounted || request != _request || id != _speech) return;
+                if (!await speakSystemText(tts, part)) throw const FormatException('无法朗读，请检查系统语音引擎');
+              }
+            } finally {
+              if (mounted && id == _speech) setState(_endSpeech);
+            }
+          }
+        case ReaderSelection.dictionary:
+          await _dictionary(word);
+        case ReaderSelection.search:
+          await _search(word);
+        case ReaderSelection.browser:
+          await searchAndroidText(word);
+        case ReaderSelection.share:
+          await SharePlus.instance.share(ShareParams(text: raw));
+      }
+    } catch (error) {
+      if (mounted && request == _request) _message('处理所选文字失败  $error');
+    }
+  }
+
+  Future<void> _search([String query = '']) async {
+    if (_pdfPages != null) return _contents();
     if (_narration != null) setState(_endSpeech);
     if (_auto != null) _automatic();
     BookMatches? matches;
+    final previous = _previousSearch;
+    if (query.isEmpty && previous != null) query = previous.query;
     final result = await Navigator.push<(int, int)>(
       context,
       MaterialPageRoute(
-        builder: (_) => OfflineBook(library: db, book: _book, onMatches: (selection) => matches = selection),
+        builder: (_) => OfflineBook(library: db, book: _book, query: query, previous: previous,
+            current: _chapter['index'], style: _style, ink: widget.ink, onMatches: (selection) => matches = selection),
       ),
     );
     if (result == null || !mounted) return;
@@ -1321,28 +1890,33 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       await _load(index, position: result.$2);
       return;
     }
+    final visible = selection.visibleIn(_chapters);
+    if (visible == null) {
+      _message('目录已变更，请重新搜索');
+      return;
+    }
     _rememberProgress();
-    final visible = {for (final row in _chapters) row['index']};
-    final hits = selection.hits.where((hit) => visible.contains(hit.$1)).toList();
-    await _load(
-      index,
-      position: result.$2,
-      matches: (query: selection.query, hits: hits, selected: hits.indexOf(result)),
-    );
+    await _load(index, position: result.$2, matches: visible);
   }
 
   TextRange? _highlight() {
-    final matches = _matches;
-    if (matches == null) return null;
-    final start = matches.hits[matches.selected].$2;
-    return TextRange(start: _display.rendered(start), end: _display.rendered(start + matches.query.length));
+    if (_spoken case final spoken?) {
+      final start = _starts[_page];
+      final end = _page + 1 < _starts.length ? _starts[_page + 1] : _text!.length;
+      if (spoken.end <= start || end <= spoken.start) return null;
+      return TextRange(start: spoken.start.clamp(start, end), end: spoken.end.clamp(start, end));
+    }
+    final range = _searchRange;
+    if (_matches == null || range == null) return null;
+    return TextRange(start: _display.rendered(range.start), end: _display.rendered(range.end));
   }
 
   Widget _searchControls(BookMatches matches) {
     void select(int selected) {
       final hit = matches.hits[selected];
-      final index = _chapters.indexWhere((row) => row['index'] == hit.$1);
-      _load(index, position: hit.$2, matches: (query: matches.query, hits: matches.hits, selected: selected));
+      final index = _chapters.indexWhere((row) => row['index'] == hit.chapter && row['url'] == hit.url);
+      if (index < 0) return _message('所选章节暂不可阅读');
+      _load(index, position: hit.position, matches: matches.select(selected));
     }
 
     return SafeArea(
@@ -1352,8 +1926,17 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         child: Row(
           children: [
             const SizedBox(width: 12),
-            Expanded(child: Text(matches.query, maxLines: 1, overflow: TextOverflow.ellipsis)),
-            Text('${matches.selected + 1} / ${matches.hits.length}'),
+            Expanded(child: Tooltip(
+              message: '搜索结果',
+              child: TextButton(
+                onPressed: _loading ? null : () => _search(matches.query),
+                child: Text(matches.query, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            )),
+            Flexible(child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('${matches.selected + 1} / ${matches.hits.length}'),
+            )),
             IconButton(
               tooltip: '上一处',
               onPressed: matches.selected > 0 ? () => select(matches.selected - 1) : null,
@@ -1381,11 +1964,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   Future<void> _contents() async {
     try {
       if (_auto != null) _automatic();
-      if (_narration != null) setState(_endSpeech);
       await _writes;
       if (!mounted) return;
       final jump = await chooseChapter(
-        context, db, _book, _chapters, _index,
+        context, db, _book, _pdfPages ?? _chapters, _pdfPages == null ? _index : _savedChapter['index'],
         persistOrder: _chapters.length == _book['totalChapterNum'],
         onReordered: (jump) => _open(resume: true, jump: jump),
         onRule: _txtTools ? _reindex : null,
@@ -1404,7 +1986,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       );
       if (!mounted) return;
       if (jump != null) {
-        await _load(jump.$1, position: jump.$2);
+        await _speechChapter(jump.$1, jump.$2);
       } else if (_menu) {
         setState(() => _menu = false);
       }
@@ -1475,7 +2057,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final action = result.remove('readerAction');
       final next = readingSettings(result);
       final changed = next['preDownloadNum'] != previous['preDownloadNum'];
-      final display = await _render(_original, next, _display.hidden, _anchors);
+      final convert = (next['converter'] ?? 0) != (previous['converter'] ?? 0);
+      final display = convert ? _display : await _render(_filtered, next, reveal: _display.hidden == 0);
       final List styles = next['styles'] ?? const [];
       for (final (i, paper) in styles.indexed) {
         final int slot = paper['slot'] ?? i;
@@ -1510,9 +2093,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _menu = false;
       });
       _screen();
-      if (changed) _prefetch();
+      if (changed && !convert) _prefetch();
       widget.onStyle(next);
       widget.onFontSize(_font);
+      if (convert) await _open(resume: true, jump: (_savedChapter['index'], _savedOffset));
+      if (!mounted) return;
       if (action is int) _tap(action);
     } catch (e) {
       if (mounted) restore();
@@ -1549,7 +2134,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         setState(() => _auto = null);
         return;
       }
-      if (_active && !_loading && !_menu && ModalRoute.of(context)?.isCurrent == true) _turn(1);
+      if (_active && !_loading && !_menu && !_speechPanel && ModalRoute.of(context)?.isCurrent == true) _turn(1);
       _schedule();
     });
   }
@@ -1585,8 +2170,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ? DateTime(date['year'], date['month'], date['day']) : DateTime.now();
     final book = _book;
     final count = _chapters.length;
-    final result = await showDialog<bool>(
-      context: context, barrierColor: const Color(0x99000000),
+    final result = await readerDialog<bool>(
+      context: context,
       builder: (_) => ChapterOptionsPanel(
         colors: colors ?? {
           'primary': theme.primaryColor.toARGB32(), 'accent': theme.colorScheme.primary.toARGB32(),
@@ -1609,14 +2194,6 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _updateToc() async {
-    if (_book['origin'] == 'loc_book') {
-      if ((_book['tocUrl'] ?? '').isEmpty) {
-        await _reindex();
-      } else {
-        await _reindex(rule: _book['tocUrl']);
-      }
-      return;
-    }
     if (_auto != null) _automatic();
     if (_narration != null) setState(_endSpeech);
     final request = ++_request;
@@ -1627,7 +2204,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       await _writes;
       if (!mounted || request != _request) return;
-      await widget.onUpdateDirectory!(_book);
+      if (_pdfPages != null) {
+        final count = await readPdf(db, _url, (doc) async => doc.pagesCount, openPdf: widget.openPdf);
+        if (!mounted || request != _request) return;
+        await db.refreshPdf(_book, _savedChapter, count);
+      } else if (_book['origin'] == 'loc_book') {
+        await db.refreshText(_book, _chapter);
+      } else {
+        await widget.onUpdateDirectory!(_book);
+      }
       if (mounted && request == _request) await _open(resume: true);
     } catch (error) {
       if (mounted && request == _request) {
@@ -1648,7 +2233,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     try {
       await _writes;
       if (!mounted || request != _request) return;
-      await db.progress(_book, _chapter, _position, _now);
+      await db.progress(_book, _savedChapter, _savedOffset, readerProgressTime(_book));
       if (!mounted || request != _request) return;
       final next = await widget.onInfo!();
       if (!mounted || request != _request) return;
@@ -1694,12 +2279,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       final row = await db.source(false, id);
       if (!mounted || request != _request) return;
       switch (action) {
-        case 'login':
-          await showSourceLogin(context, row);
-        case 'edit':
-          await editLibrarySource(context, db, false, row: row);
+        case 'login' || 'edit':
+          if (action == 'login') {
+            await showSourceLogin(context, row);
+          } else {
+            await editLibrarySource(context, db, false, row: row);
+          }
           if (!mounted || request != _request) return;
-          final updated = await db.runtimeSource(await db.source(false, id));
+          // A renamed source no longer owns this book or its saved chapters.
+          final saved = await db.findSource(false, id);
+          final updated = saved == null ? null : await db.runtimeSource(saved);
           if (mounted && request == _request) setState(() => _source = updated);
         case 'disable':
           await db.changeSources(false, [row], '禁用');
@@ -1707,12 +2296,25 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           if (!pay || row['lastUpdateTime'] != _source?['lastUpdateTime']) {
             throw const FormatException('书源已变更，请重新打开');
           }
-          final yes = await chapterPrompt(context, purchase, chapter['title'], context.label('yes', '是'));
+          final selected = {...chapter};
+          final yes = await chapterPrompt(context, purchase, selected['title'], context.label('yes', '是'));
           if (yes != true || !mounted || request != _request) return;
-          final link = await chapterPayment(_source!, _book, chapter);
+          await _writes;
+          if (!mounted || request != _request) return;
+          final state = await db.reader('text', _url);
+          if (!mounted || request != _request) return;
+          final Map? fresh = state['chapter'], source = state['source'];
+          if (source == null || source['bookSourceUrl'] != id ||
+              source['lastUpdateTime'] != row['lastUpdateTime'] || fresh == null ||
+              fresh['index'] != selected['index'] || fresh['url'] != selected['url'] ||
+              fresh['title'] != (selected['rawTitle'] ?? selected['title']) ||
+              fresh['isVip'] != 1 || fresh['isPay'] == 1) {
+            throw const FormatException('书源或章节购买状态已变更，请重新打开');
+          }
+          final link = await chapterPayment(source, state['book'], fresh);
           if (!mounted || request != _request) return;
           if (link != null) {
-            await openWeb(context, db, purchase, link.toString(), record: false);
+            await openWeb(context, db, purchase, link.toString(), source: chapterWebSource(source, link), record: false);
           } else {
             if (widget.onUpdateDirectory != null) await _updateToc();
             if (mounted && _text != null && _chapter['url'] == chapter['url']) await _chapterAction(22);
@@ -1746,7 +2348,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   ));
 
   bool get _epub => _book['origin'] == 'loc_book' && _url.endsWith('.epub');
-  bool get _replace => _config['useReplaceRule'] ?? !_epub;
+  bool get _replace => _config['useReplaceRule'] ?? defaultBookReplacement(_book, widget.replaceEnableDefault);
   int get _tags => _config['delTag'] is int ? _config['delTag'] : 0;
 
   Future<int?> _select(String title, List<String> items) =>
@@ -1761,7 +2363,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       await _writes;
       if (!mounted || request != _request) return;
       final current = _text != null && _error == null;
-      if (current) await db.progress(_book, _chapter, _position, _now);
+      if (current) await db.progress(_book, _chapter, _position, readerProgressTime(_book));
       if (!mounted || request != _request) return;
       final url = await widget.onBookSource!(current ? {..._book, 'durChapterIndex': _chapter['index'],
           'durChapterTitle': _chapter['rawTitle'] ?? _chapter['title']} : _book);
@@ -1776,6 +2378,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
   }
 
   Future<void> _chapterAction(int action) async {
+    if (action == 17 && _pdfPages != null) return _message('PDF 图片不能编辑为正文');
     if (_auto != null) _automatic();
     if (_narration != null) setState(_endSpeech);
     final generation = _request;
@@ -1786,7 +2389,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (action == 26) {
         final rules = {for (final rule in await db.replacements()) rule['id']: rule};
         if (!mounted || generation != _request) return;
-        final rows = [for (final id in _effective) if (rules.containsKey(id)) rules[id] as Map];
+        final rows = [for (final id in _filtered.effective) if (rules.containsKey(id)) rules[id] as Map];
         final choice = await readerSheet<int>(
           context,
           FractionallySizedBox(
@@ -1802,11 +2405,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         );
         if (!mounted || generation != _request || choice == null) return;
         if (choice == rows.length) return await _settings();
-        final colors = Theme.of(context).colorScheme;
-        final changed = await editReplacement(context, db, rows[choice], {
-          'primary': colors.primary.toARGB32(), 'accent': colors.primary.toARGB32(),
-          'text': colors.onSurface.toARGB32(), 'background': colors.surface.toARGB32(),
-        });
+        final changed = await editReplacement(context, db, rows[choice], _dialogColors);
         if (!changed) return;
       } else if (action == 39) {
         final offset = _titleOffset;
@@ -1857,7 +2456,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       } else if (action == 23) {
         await _writes;
         if (!mounted || generation != _request) return;
-        if (_text != null && _error == null) await db.progress(_book, row, _position, _now);
+        if (_text != null && _error == null) await db.progress(_book, row, _position, readerProgressTime(_book));
         final previous = await db.chapterEdit(row);
         if (!mounted || generation != _request) return;
         final result = await widget.onChapterSource!({..._book, 'durChapterIndex': row['index'],
@@ -1893,13 +2492,24 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
             : await db.cachedText(row));
         if (body == null) throw const FormatException('未找到章节正文');
         if (action == 21) body = String.fromCharCodes(body.runes.toList().reversed);
-        final format = {'indent': action == 17 ? _style['indent'] : 0};
-        final display = await ReadingText.create(body, format);
+        final int converter = _style['converter'] ?? 0;
+        Future<ReadingText> editorText(String raw) async {
+          if (action == 21) return ReadingText(raw, [], []);
+          final filtered = await db.filteredChapter(_book, row, raw, converter: converter);
+          return ReadingText.fromChapter(filtered, _style);
+        }
+        final display = await editorText(body);
         if (!mounted || generation != _request) return;
         final colors = _colors;
         final String original = row['rawTitle'] ?? row['title'];
         final editor = ChapterEditorPanel(
           title: original,
+          displayTitle: action == 17 ? row['title'] : original,
+          formatTitle: action == 21 ? null : (title) async {
+            final entry = <String, dynamic>{'title': title};
+            await db.displayTitles(_book, [entry], converter: converter);
+            return entry['title'];
+          },
           body: display,
           offset: _position,
           edited: previous != null,
@@ -1911,7 +2521,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                 : (await chapterSource(db, _book, _source, _chapters, _index,
                     refresh: ChapterRefresh.current, live: () => mounted && generation == _request)).text;
             if (raw.trim().isEmpty) throw const FormatException('未找到章节正文');
-            final restored = await ReadingText.create(raw, format);
+            final restored = await editorText(raw);
             if (!mounted || generation != _request) throw const FormatException('章节已变更');
             if (previous != null) {
               await db.editChapter(row, previous, original, null);
@@ -1935,10 +2545,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         await db.bookReplace(_book, !enabled);
         _message(enabled ? '已关闭本书净化' : '已开启本书净化');
       } else {
-        await _writes;
-        if (!mounted || generation != _request) return;
-        await syncSavedBook(db, _url, opening: false, manual: true);
-        _message('已同步阅读进度');
+        return;
       }
       if (mounted && generation == _request) await _open(resume: true, keepMenu: action == 17);
     } catch (error) {
@@ -1946,15 +2553,39 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     }
   }
 
+  bool get _animateMenu => !widget.ink && !MediaQuery.disableAnimationsOf(context);
+
+  void _openMenu({bool main = false}) {
+    if (!main && _narration != null) return _openSpeechPanel();
+    setState(() {
+      _speechPanel = false;
+      _pendingTimer = null;
+      _menu = true;
+      _closingMenu = false;
+    });
+    if (!_animateMenu) _menuShown();
+  }
+
+  void _menuShown() {
+    if (_menu && ModalRoute.isCurrentOf(context) == true) widget.onMenuHelp?.call();
+  }
+
+  void _closeMenu() {
+    if (!_menu || _closingMenu) return;
+    setState(() {
+      if (_animateMenu) {
+        _closingMenu = true;
+      } else {
+        _menu = false;
+      }
+    });
+  }
+
   void _tap(int action) {
-    if (_menu) {
-      setState(() => _menu = false);
-      return;
-    }
+    if (_menu) return _closeMenu();
     switch (action) {
       case 0:
-        setState(() => _menu = true);
-        widget.onMenuHelp?.call();
+        _openMenu();
       case 1:
         _turn(1);
       case 2:
@@ -1988,48 +2619,48 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         _paragraph(action == 15 ? -1 : 1);
       case 17:
       case 18:
-      case 20:
         _chapterAction(action);
+      case 20:
+        _cloudProgress(ProgressDirection.sync);
       case 19:
         _search();
     }
   }
 
-  Future<void> _grid() async {
-    await Navigator.push<void>(
-      context,
-      PageRouteBuilder<void>(
-        opaque: false,
-        barrierColor: const Color(0x99000000),
-        pageBuilder: (_, _, _) => Scaffold(
-          backgroundColor: Colors.transparent,
-          body: SafeArea(
-            child: TapGridScreen(
-              actions: localizedTaps(context),
-              cells: _taps,
-              save: (values) {
-                _taps = values;
-                _style = {..._style, 'taps': values};
-                widget.onStyle(_style);
-              },
-            ),
-          ),
-        ),
+  Future<void> _grid() => readerDialog<void>(
+    context: context,
+    builder: (_) => Scaffold(
+      backgroundColor: Colors.transparent,
+      body: TapGridScreen(
+        actions: localizedTaps(context),
+        colors: _colors,
+        cells: _taps,
+        save: (values) {
+          _taps = values;
+          _style = {..._style, 'taps': values};
+          widget.onStyle(_style);
+        },
       ),
-    );
-  }
+    ),
+  );
 
   bool get _txtTools => widget.onTocRule != null && _book['origin'] == 'loc_book' && _url.endsWith('.txt');
 
   Future<String?> _charsetDialog() {
-    String value = _book['charset'] ?? 'UTF-8';
-    return showDialog<String>(
+    String value = _book['charset'] ?? '';
+    const charsets = ['UTF-8', 'GB2312', 'GB18030', 'GBK', 'Unicode', 'UTF-16', 'UTF-16LE', 'ASCII'];
+    const button = TextStyle(fontSize: 14, letterSpacing: 0);
+    final accent = _accent;
+    final colors = _colors;
+    return readerDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
-        backgroundColor: _colors == null ? null : Color(_colors!['background']),
+        backgroundColor: colors == null ? null : Color(colors['background']),
+        scrollable: true,
         insetPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Text(context.label('set_charset', '设置编码')),
+        title: Text(dialog.label('set_charset', '设置编码'),
+            style: const TextStyle(fontSize: 20, height: 1.5, letterSpacing: 0)),
         titlePadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
         contentPadding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
         actionsPadding: const EdgeInsets.only(right: 12, bottom: 4),
@@ -2037,35 +2668,42 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         content: SizedBox(width: 432, child: Autocomplete<String>(
           initialValue: TextEditingValue(text: value),
           optionsMaxHeight: 168,
-          optionsBuilder: (input) => const [...exportCharsets, 'Unicode', 'UTF-16BE']
-              .where((name) => name.toLowerCase().contains(input.text.trim().toLowerCase())),
+          optionsBuilder: (input) {
+            final prefix = input.text.toLowerCase();
+            return charsets.where((name) => name.toLowerCase().startsWith(prefix));
+          },
           onSelected: (name) => value = name,
           fieldViewBuilder: (_, controller, focus, submit) => TextField(
             controller: controller, focusNode: focus,
+            style: const TextStyle(fontSize: 18, height: 22 / 18, letterSpacing: 0),
+            cursorColor: accent,
+            autocorrect: false,
             decoration: InputDecoration(
-              isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 5),
-              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: _accent)),
-              hintText: context.label('input_charset', '输入编码'),
+              isDense: true, contentPadding: const EdgeInsets.only(top: 9, bottom: 3),
+              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent)),
+              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: accent, width: 2)),
+              hintText: 'charset',
             ),
             onChanged: (name) => value = name,
             onSubmitted: (_) => submit(),
           ),
         )),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(dialog, value.trim()), child: const Text('确定')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(dialog.label('dialog_cancel', '取消'), style: button)),
+          TextButton(onPressed: () => Navigator.pop(dialog, value.trim()),
+              child: Text(dialog.label('dialog_confirm', '确定'), style: button)),
         ],
       ),
     );
   }
 
-  Future<void> _reindex({bool charset = false, bool? split, String? rule}) async {
+  Future<void> _reindex({bool charset = false, bool? split}) async {
     final request = _request;
     _auto?.cancel();
     _auto = null;
     _endSpeech();
-    String? value = rule;
-    if (split == null && value == null) {
+    String? value;
+    if (split == null) {
       value = await (charset ? _charsetDialog() : widget.onTocRule!(_book['tocUrl'] ?? ''));
       if (!mounted || request != _request || value == null || value.isEmpty) return;
     }
@@ -2079,7 +2717,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
       if (split != null) {
         await db.splitLongChapter(_chapter, split);
       } else {
-        await db.reindexText(_chapter, value!, charset: charset);
+        final pages = _pdfPages == null ? null
+            : await readPdf(db, _url, (doc) async => doc.pagesCount, openPdf: widget.openPdf);
+        if (!mounted || request != _request) return;
+        await db.reindexText(_savedChapter, value!, charset: charset, pages: pages);
       }
       if (mounted) await _open(resume: true);
     } catch (error) {
@@ -2109,8 +2750,123 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     return metrics;
   }
 
+  TextStyle? get _highlightStyle => _spoken == null ? null : TextStyle(
+    color: _accent, decoration: widget.ink ? TextDecoration.underline : null,
+  );
+
+  // Use the last visible layout across chapter changes while there is no
+  // frame to measure (screen off, or the user is browsing the shelf).
+  void _paginate(_ReaderLayout layout, {bool saveOnFrame = true}) {
+    final (size, style, scaler, direction, gap, spacing, glyphHeight, density) = layout;
+    final width = size.width;
+    if (_layout != layout) {
+      final initial = _layout == null;
+      final active = _figures[_page * (_columns == null ? 1 : 2)]?.$1;
+      final separate = _imageStyle == 'SINGLE';
+      final images = <int, List<int>>{};
+      _inline.clear();
+      _figures.clear();
+      if (_display.images.isNotEmpty) {
+        for (final (index, change) in _display.images.indexed) {
+          _inline[change.last - 1] = index;
+        }
+      } else {
+        for (final (index, at) in _anchors.indexed) {
+          final pos = _display.rendered(at).clamp(0, _text!.length);
+          (images[pos] ??= []).add(index);
+        }
+      }
+      double imageHeight(int index) {
+        final pixels = _imageSizes[index];
+        if (separate || pixels == null || pixels.isEmpty) return layout.$1.height;
+        final natural = pixels.width / density;
+        final w = _imageStyle == 'DEFAULT' && natural < width ? natural : width;
+        return w * pixels.height / pixels.width;
+      }
+      _heading = null;
+      var headingHeight = 0.0;
+      final selectedHeading = _matches == null ? null : _headingRange;
+      final String title = selectedHeading == null ? _chapter['title'] : _matches!.current.title;
+      final original = _text == title ? title : _filtered.text;
+      final inlineTitle = _display.hidden == 0 && (_titleOffset == null
+          ? original.startsWith('$title\n') || original.startsWith('$title\r')
+          : _titleOffset! > 0);
+      if (selectedHeading != null || (!_imagesOnly || separate || _pdfPages != null) && title.isNotEmpty && original != title && !inlineTitle &&
+          (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
+        final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
+        final titleSize = _font + (_style['titleSize'] as int? ?? 4);
+        final bottom = (_style['titleBottomSpacing'] as int? ?? 4).toDouble() +
+            scaler.scale(titleSize) * spacing / 10;
+        final span = readingSpan(title, style.copyWith(
+          fontWeight: FontWeight.bold,
+          fontSize: titleSize,
+          decoration: TextDecoration.none,
+        ), 0, hit: selectedHeading);
+        final painter = TextPainter(text: span, textDirection: direction, textScaler: scaler, maxLines: 2, ellipsis: '…')
+          ..layout(maxWidth: width);
+        final available = size.height - (separate ? 0 : scaler.scale(_font) * style.height!);
+        final single = painter.computeLineMetrics().length == 1;
+        final titleHeight = single ? scaler.scale(titleSize) * style.height! : painter.height;
+        headingHeight = (titleHeight + top + bottom).clamp(0.0, available < 0 ? 0.0 : available);
+        final padding = (headingHeight - titleHeight).clamp(0.0, top);
+        painter.dispose();
+        if (headingHeight > 0) {
+          _heading = SizedBox(
+            width: width, height: headingHeight,
+            child: Padding(
+              padding: EdgeInsets.only(top: padding),
+              child: RichText(
+                text: single ? readingSpan(title, span.style!.copyWith(
+                    height: 1, leadingDistribution: TextLeadingDistribution.even), 0, hit: selectedHeading) : span,
+                textScaler: scaler, maxLines: 2, overflow: TextOverflow.ellipsis,
+                textAlign: separate || _style['titleMode'] == 1 ? TextAlign.center : TextAlign.left,
+              ),
+            ),
+          );
+        }
+      }
+      _leading = {};
+      final offsets = illustratedPages(_inline.isEmpty ? _text! : _text!.replaceAll('\ufffc', '口'),
+          layout.$1, style, scaler, direction, images, imageHeight, figures: _figures, single: separate,
+          heading: headingHeight, spacing: spacing, glyphHeight: glyphHeight, useZhLayout: _style['useZhLayout'] == true,
+          leading: _style['bottomJustify'] == false ? null : _leading);
+      _columns = gap == null ? null : offsets;
+      _starts = spreadOffsets(offsets, gap != null);
+      final renderedOffset = _display.rendered(_position);
+      final target = active ?? (_pdfPages != null && _position > 0 ? _position : null);
+      final imageColumn = target == null ? null : _figures.entries.where((e) => e.value.$1 == target).firstOrNull?.key;
+      if (_lastPage) {
+        _page = _starts.length - 1;
+      } else if (imageColumn != null) {
+        _page = imageColumn ~/ (gap == null ? 1 : 2);
+      } else if (_pdfPages != null && _inline.isNotEmpty) {
+        _page = _starts.lastIndexWhere((start) => start <= _position).clamp(0, _starts.length - 1);
+      } else if (_imagesOnly) {
+        _page = _position.clamp(0, _starts.length - 1);
+      } else if (_position == 0 && _matches == null) {
+        _page = 0;
+      } else {
+        _page = _starts.lastIndexWhere((start) => start <= renderedOffset).clamp(0, _starts.length - 1);
+      }
+      if (_imagesOnly) {
+        _position = _imageOffset(_page);
+      } else if (_lastPage || _position > _display.original(_text!.length)) {
+        _position = _display.original(_starts[_page]);
+      }
+      _lastPage = false;
+      _layout = layout;
+      if (initial && saveOnFrame) {
+        final request = _request;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && request == _request) _save();
+        });
+      }
+    }
+  }
+
   Widget _pageView(BuildContext context, BoxConstraints outer) {
-    final insets = readerInsets(_style, outer.biggest, _customTips, density: MediaQuery.devicePixelRatioOf(context));
+    final insets = readerInsets(_style, outer.biggest, _customTips, density: MediaQuery.devicePixelRatioOf(context),
+        scaler: MediaQuery.textScalerOf(context));
     final constraints = outer.deflate(insets);
     final metrics = _fontMetrics;
     final ratio = metrics.height;
@@ -2133,103 +2889,8 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     final int animation = _bookAnimation == null ? _style['animation'] ?? 0 : androidAnimations[_bookAnimation!];
     final gap = columnGap({..._style, 'animation': animation}, constraints.biggest, MediaQuery.sizeOf(context).shortestSide >= 600);
     final width = gap == null ? constraints.maxWidth : (constraints.maxWidth - gap) / 2;
-    final layout = (Size(width, constraints.maxHeight), style, scaler, direction, gap, spacing, glyphHeight);
-    if (_layout != layout) {
-      final initial = _layout == null;
-      final active = _figures[_page * (_columns == null ? 1 : 2)]?.$1;
-      final separate = _imageStyle == 'SINGLE';
-      final images = <int, List<int>>{};
-      _inline.clear();
-      _figures.clear();
-      if (_display.images.isNotEmpty) {
-        for (final (index, change) in _display.images.indexed) {
-          _inline[change.last - 1] = index;
-        }
-      } else {
-        for (final (index, at) in _anchors.indexed) {
-          final pos = _display.rendered(at).clamp(0, _text!.length);
-          (images[pos] ??= []).add(index);
-        }
-      }
-      double imageHeight(int index) {
-        final pixels = _imageSizes[index];
-        if (separate || pixels == null || pixels.isEmpty) return layout.$1.height;
-        final natural = pixels.width / MediaQuery.devicePixelRatioOf(context);
-        final w = _imageStyle == 'DEFAULT' && natural < width ? natural : width;
-        return w * pixels.height / pixels.width;
-      }
-      _heading = null;
-      var headingHeight = 0.0;
-      final String title = _chapter['title'];
-      final inlineTitle = _titleOffset != 0 && _display.hidden == 0 &&
-          (_original.startsWith('$title\n') || _original.startsWith('$title\r'));
-      if ((!_imagesOnly || separate) && title.isNotEmpty && _original != title && !inlineTitle &&
-          (_style['titleMode'] != 2 || _chapter['isVolume'] == 1)) {
-        final top = (_style['titleTopSpacing'] as int? ?? 2).toDouble();
-        final titleSize = _font + (_style['titleSize'] as int? ?? 4);
-        final bottom = (_style['titleBottomSpacing'] as int? ?? 4).toDouble() +
-            scaler.scale(titleSize) * spacing / 10;
-        final span = TextSpan(text: title, style: style.copyWith(
-          fontWeight: FontWeight.bold,
-          fontSize: titleSize,
-          decoration: TextDecoration.none,
-        ));
-        final painter = TextPainter(text: span, textDirection: direction, textScaler: scaler, maxLines: 2, ellipsis: '…')
-          ..layout(maxWidth: width);
-        final available = constraints.maxHeight - (separate ? 0 : scaler.scale(_font) * style.height!);
-        final single = painter.computeLineMetrics().length == 1;
-        final titleHeight = single ? scaler.scale(titleSize) * style.height! : painter.height;
-        headingHeight = (titleHeight + top + bottom).clamp(0.0, available < 0 ? 0.0 : available);
-        final padding = (headingHeight - titleHeight).clamp(0.0, top);
-        painter.dispose();
-        if (headingHeight > 0) {
-          _heading = SizedBox(
-            width: width, height: headingHeight,
-            child: Padding(
-              padding: EdgeInsets.only(top: padding),
-              child: RichText(
-                text: single ? TextSpan(text: title, style: span.style!.copyWith(
-                    height: 1, leadingDistribution: TextLeadingDistribution.even)) : span,
-                textScaler: scaler, maxLines: 2, overflow: TextOverflow.ellipsis,
-                textAlign: separate || _style['titleMode'] == 1 ? TextAlign.center : TextAlign.left,
-              ),
-            ),
-          );
-        }
-      }
-      _leading = {};
-      final offsets = illustratedPages(_inline.isEmpty ? _text! : _text!.replaceAll('\ufffc', '口'),
-          layout.$1, style, scaler, direction, images, imageHeight, figures: _figures, single: separate,
-          heading: headingHeight, spacing: spacing, glyphHeight: glyphHeight, leading: _style['bottomJustify'] == false ? null : _leading);
-      _columns = gap == null ? null : offsets;
-      _starts = spreadOffsets(offsets, gap != null);
-      final renderedOffset = _display.rendered(_position);
-      final imageColumn = active == null ? null : _figures.entries.where((e) => e.value.$1 == active).firstOrNull?.key;
-      if (_lastPage) {
-        _page = _starts.length - 1;
-      } else if (imageColumn != null) {
-        _page = imageColumn ~/ (gap == null ? 1 : 2);
-      } else if (_imagesOnly) {
-        _page = _position.clamp(0, _starts.length - 1);
-      } else if (_position == 0 && _matches == null) {
-        _page = 0;
-      } else {
-        _page = _starts.lastIndexWhere((start) => start <= renderedOffset).clamp(0, _starts.length - 1);
-      }
-      if (_imagesOnly) {
-        _position = _page;
-      } else if (_lastPage || _position > _original.length) {
-        _position = _display.original(_starts[_page]);
-      }
-      _lastPage = false;
-      _layout = layout;
-      if (initial) {
-        final request = _request;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && request == _request) _save();
-        });
-      }
-    }
+    _paginate((Size(width, constraints.maxHeight), style, scaler, direction, gap, spacing, glyphHeight,
+        MediaQuery.devicePixelRatioOf(context)));
     return Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.none,
@@ -2247,6 +2908,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               key: ValueKey((_index, _layout, animation)),
               text: _text!,
               highlight: _highlight(),
+              highlightStyle: _highlightStyle,
               spacing: spacing,
               starts: _starts,
               selectText: _style['selectText'] != false,
@@ -2269,8 +2931,11 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
               mode: animation,
               style: style,
               paper: Color(_paper['background']),
-              lookup: _dictionary,
-              mark: _mark,
+              accent: _accent,
+              onSelection: _selection,
+              onSelectionHold: _toggleSelectionSpeech,
+              expandTextMenu: _style['expandTextMenu'] == true,
+              useZhLayout: _style['useZhLayout'] == true,
               onTap: (point) => _tap(
                 tapAction(point.dx, point.dy, constraints.maxWidth, constraints.maxHeight, _taps, _speaking),
               ),
@@ -2282,7 +2947,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         if (_customTips)
           Positioned.fill(child: ReadingTips(
             key: ObjectKey(_style),
-            style: _style, book: _book['name'], chapter: _chapter['title'],
+            style: _style, book: _book['name'], chapter: _chapter['title'], fontFamily: _fontFamily,
             labels: pageTips(_index, _chapters.length, _page, _starts.length),
             color: Color(_paper['color']), statusHidden: _style['hideStatusBar'] == true && !_menu,
           ))
@@ -2300,6 +2965,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
+    if (_backgrounded) return const SizedBox.shrink();
     final consent = _consent;
     if (consent != null) return _speechConsent(consent.$1, consent.$2);
     if (_loading || _error != null || _text == null) {
@@ -2340,8 +3006,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
         ),
       );
     }
-    _bars(_active && !_menu);
+    if (_active) _bars(!_menu);
     final keepCutouts = _menu || _style['readBodyToLh'] == false || _style['paddingDisplayCutouts'] == true;
+    final keepBottom = keepCutouts || _style['hideNavigationBar'] != true;
+    final insets = MediaQuery.paddingOf(context);
     final barColor = _followPaper ? _menuColor : Theme.of(context).primaryColor;
     final addition = !_menu || _style['showReadTitleAddition'] == false ? null : chapterBar(context, db, _book, _chapter, _source,
       external: _style['readUrlInBrowser'] == true,
@@ -2353,8 +3021,10 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
     );
     final barHeight = kToolbarHeight + (addition?.preferredSize.height ?? 0);
     final repeat = _style['keyPageOnLongPress'] == true;
+    // First open can push the tap grid before the page's first focus request.
+    final current = ModalRoute.isCurrentOf(context) == true;
     return CallbackShortcuts(
-      bindings: _menu ? const {} : {
+      bindings: !current || _menu || _speechPanel ? const {} : {
         for (final (key, delta) in [
           if (_style['volume'] != false && (!_speaking || _style['volumeKeyPageOnPlay'] == true)) ...[
             (LogicalKeyboardKey.audioVolumeUp, -1),
@@ -2371,14 +3041,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
           SingleActivator(key, includeRepeats: repeat): () => _turn(delta),
       },
       child: Focus(
-        autofocus: true,
+        autofocus: current,
+        onFocusChange: focusReaderWindow,
         child: PopScope(
-          canPop: _matches == null && _beforeJump == null && !_speaking && _auto == null &&
+          canPop: !_speechPanel && _matches == null && _beforeJump == null && !_speaking && _auto == null &&
               (_menu || _style['disableReturnKey'] != true),
           onPopInvokedWithResult: (done, _) {
             if (!done) _back();
           },
           child: Scaffold(
+            resizeToAvoidBottomInset: false,
             backgroundColor: _menu ? _menuColor : Color(_paper['background']),
             bottomNavigationBar: _matches == null ? null : _searchControls(_matches!),
             body: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -2386,12 +3058,14 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                   : _paper['darkStatusIcon'] ?? ThemeData.estimateBrightnessForColor(Color(_paper['background'])) == Brightness.light)
                   ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
               child: DecoratedBox(
-                decoration: BoxDecoration(border: _menu && MediaQuery.paddingOf(context).top > 0
-                    ? Border(top: BorderSide(color: barColor, width: MediaQuery.paddingOf(context).top))
-                    : null),
+                decoration: BoxDecoration(border: _menu && insets.top > 0
+                    ? Border(top: BorderSide(color: barColor, width: insets.top))
+                    : _speechPanel && keepBottom && insets.bottom > 0
+                        ? Border(bottom: BorderSide(color: _panelColor, width: insets.bottom))
+                        : null),
                 child: SafeArea(left: keepCutouts, right: keepCutouts,
                   top: keepCutouts || _style['hideStatusBar'] != true,
-                  bottom: keepCutouts || _style['hideNavigationBar'] != true, child: Stack(
+                  bottom: keepBottom, child: Stack(
                 children: [
                   if (_menu) Positioned.fill(child: ColoredBox(color: Color(_paper['background']))),
                   if (_paper['image'] != null)
@@ -2401,15 +3075,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           opacity: AlwaysStoppedAnimation<double>((_style['bgAlpha'] ?? 100) / 100)),
                     ),
                   Positioned.fill(
-                    child: ExcludeSemantics(excluding: _menu, child: Listener(
+                    child: ExcludeSemantics(excluding: _menu || _speechPanel, child: Listener(
                       onPointerDown: (_) => _keepLight(),
                       onPointerSignal: (event) {
-                        if (event is! PointerScrollEvent || _menu || _style['mouseWheelPage'] == false) return;
+                        if (event is! PointerScrollEvent || _menu || _speechPanel || _style['mouseWheelPage'] == false) return;
                         if (event.scrollDelta.dy == 0) return;
                         final generation = _request;
                         _wheel?.cancel();
                         _wheel = Timer(const Duration(milliseconds: 200), () {
-                          if (generation == _request && !_menu && ModalRoute.isCurrentOf(context) == true) {
+                          if (generation == _request && !_menu && !_speechPanel && ModalRoute.isCurrentOf(context) == true) {
                             _turn(event.scrollDelta.dy.sign.toInt());
                           }
                         });
@@ -2449,11 +3123,16 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                         label: Text('本章插图 (${_images.length})'),
                       ),
                     ),
-                  if (_menu) ...[
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
+                  if (_speechPanel) ...[
+                    Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _closeSpeechPanel)),
+                    Align(alignment: Alignment.bottomCenter, child: _speechControls()),
+                  ],
+                  if (_menu) Positioned.fill(child: LayoutBuilder(builder: (_, bounds) => readerMenuTransition(
+                    closing: _closingMenu, animate: _animateMenu,
+                    content: context.label('content', '内容'), dismiss: _closeMenu,
+                    onEnd: _closingMenu ? () => setState(() => _menu = _closingMenu = false)
+                        : _animateMenu ? _menuShown : null,
+                    top: SizedBox(
                       height: barHeight,
                       child: AppBar(
                         primary: false,
@@ -2466,30 +3145,35 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                           padding: const EdgeInsets.only(left: 16),
                           child: Text(_book['name'], maxLines: 1, overflow: TextOverflow.ellipsis))),
                         bottom: addition,
-                        leading: BackButton(onPressed: () => Navigator.pop(context)),
+                        leading: BackButton(color: _followPaper ? _menuText
+                            : Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7),
+                            onPressed: () => Navigator.pop(context)),
                         actions: [
                           if (_narration != null)
                             PopupMenuButton<int>(
                               tooltip: '定时停止朗读',
-                              icon: Icon(_sleep == null ? Icons.bedtime_outlined : Icons.bedtime),
+                              icon: Icon(_narration!.timer.minutes == 0 ? Icons.bedtime_outlined : Icons.bedtime),
                               onSelected: _sleepIn,
                               itemBuilder: (_) => [
+                                if (_narration!.timer.minutes > 0)
+                                  PopupMenuItem(enabled: false, child: Text('剩余 ${_narration!.timer.minutes} 分钟')),
                                 for (final n in [0, 5, 10, 15, 20, 30, 60, 90, 120, 180])
                                   PopupMenuItem(value: n, child: Text(n == 0 ? '取消定时' : '$n 分钟')),
                               ],
                             ),
-                          if (_txtTools) ...[
+                          if (_txtTools)
                             IconButton(
                               tooltip: context.label('txt_toc_rule', 'TXT 目录规则'),
                               icon: const ImageIcon(AssetImage('assets/navigation/exchange.png')),
                               onPressed: _reindex,
                             ),
+                          if (_book['origin'] == 'loc_book')
                             IconButton(
                               tooltip: context.label('set_charset', '设置编码'),
                               icon: const ImageIcon(AssetImage('assets/navigation/translate.png')),
                               onPressed: () => _reindex(charset: true),
-                            ),
-                          ] else if (_book['origin'] != 'loc_book') ...[
+                            )
+                          else ...[
                             if (widget.onBookSource != null || widget.onChapterSource != null && _chapter['isVolume'] != 1)
                               _chapterButton(context.label('change_origin', '换源'), 'exchange',
                                   widget.onBookSource == null ? 23 : 36, [
@@ -2508,15 +3192,15 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                               icon: const ImageIcon(AssetImage('assets/navigation/download_line.png')),
                               onPressed: () => _chapterOptions(simulation: false),
                             ),
-                          ] else IconButton(
-                            tooltip: context.label('bookmark_add', '添加书签'),
-                            icon: const Icon(Icons.bookmark_add_outlined),
-                            onPressed: _mark,
-                          ),
-                          SizedBox(width: 40, child: readerMenuButton<int>(
+                          ],
+                          SizedBox(width: 40, child: Padding(padding: const EdgeInsets.only(right: 4), child: readerMenuButton<int>(
                             tooltip: '章节操作',
+                            icon: Icon(Icons.more_vert, color: _followPaper ? _menuText
+                                : Theme.of(context).appBarTheme.foregroundColor?.withValues(alpha: .7)),
                             onSelected: (action) {
                               switch (action) {
+                                case 45: _cloudProgress(ProgressDirection.pull);
+                                case 46: _cloudProgress(ProgressDirection.overwrite);
                                 case 27: _chapterOptions(simulation: true);
                                 case 28: _updateToc();
                                 case 29: _mark();
@@ -2534,8 +3218,12 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                   readerMenuOption(color, id, context.label(key, label), checked: checked);
                               return [
                                 option(29, 'bookmark_add', '添加书签'),
-                                option(17, 'edit_content', '编辑内容'),
+                                if (_pdfPages == null) option(17, 'edit_content', '编辑内容'),
                                 option(24, 'book_page_anim', '翻页动画（本书）'),
+                                if (_showCloudProgress && widget.inBookshelf) ...[
+                                  option(45, 'get_book_progress', '拉取云端进度'),
+                                  option(46, 'cover_book_progress', '覆盖云端进度'),
+                                ],
                                 if (_book['origin'] != 'loc_book' && _chapter['isVolume'] != 1)
                                   option(21, 'reverse_content', '反转本章正文'),
                                 option(27, 'simulated_reading', '模拟追读'),
@@ -2547,7 +3235,7 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                   option(44, 'del_h_tag', '删除h标签', checked: _tags & 2 != 0),
                                 ],
                                 option(40, 'image_style', '图片样式'),
-                                if (_txtTools || _book['origin'] != 'loc_book' && widget.onUpdateDirectory != null)
+                                if (_book['origin'] == 'loc_book' ? _pdfPages != null || canRefreshLocalToc(_url) : widget.onUpdateDirectory != null)
                                   option(28, 'update_toc', '更新目录'),
                                 option(26, 'effective_replaces', '起效的替换'),
                                 option(37, 'log', '日志'),
@@ -2555,14 +3243,17 @@ class _LibraryReaderState extends State<LibraryReader> with WidgetsBindingObserv
                                 if (_images.isNotEmpty) option(33, '', '本章插图'),
                               ];
                             },
-                          )),
+                          ))),
                         ],
                       ),
                     ),
-                    if (_style['showBrightnessView'] != false && MediaQuery.sizeOf(context).height -
-                        MediaQuery.paddingOf(context).vertical >= barHeight + 342) _brightnessBar(barHeight),
-                    Positioned(bottom: 0, left: 0, right: 0, child: _bottomMenu()),
-                  ],
+                    middle: _style['showBrightnessView'] != false && bounds.maxHeight >= barHeight + 342
+                        ? _brightnessBar() : null,
+                    bottom: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: (bounds.maxHeight - barHeight).clamp(0, bounds.maxHeight)),
+                      child: SingleChildScrollView(child: _bottomMenu()),
+                    ),
+                  ))),
                 ],
                 )),
               ),

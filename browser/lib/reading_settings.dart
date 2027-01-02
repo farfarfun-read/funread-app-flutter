@@ -21,6 +21,18 @@ BoxDecoration popupPaper(int theme) => BoxDecoration(
     fit: BoxFit.none, repeat: ImageRepeat.repeat, filterQuality: FilterQuality.none),
 );
 
+// Element Plus uses the same three-layer drawer shadow for both mobile panels.
+// Flutter converts a blur radius to sigma differently from CSS.
+Widget readerDrawer(Widget panel, bool night) => DecoratedBox(
+  decoration: BoxDecoration(boxShadow: [
+    BoxShadow(color: Color(night ? 0xb8000000 : 0x14000000), offset: const Offset(0, 16),
+      blurRadius: 40.7, spreadRadius: 16),
+    BoxShadow(color: Color(night ? 0xff000000 : 0x1f000000), offset: const Offset(0, 12),
+      blurRadius: 26.85),
+    BoxShadow(color: Color(night ? 0xff000000 : 0x29000000), offset: const Offset(0, 8),
+      blurRadius: 12.99, spreadRadius: -8),
+  ]), child: panel);
+
 Widget readerPopover(Size screen, Widget child) {
   final width = (service.config['readWidth'] as num).toDouble();
   // The 60px toolbar starts 68px before the page. Popper adds a 12px gap.
@@ -166,17 +178,19 @@ class _ReadingSettingsState extends State<ReadingSettings> with NoticeOverlay {
           'jumpDuration' => direction < 0 ? 0xe625 : 0xe626,
           _ => direction < 0 ? 58966 : 58976,
         };
-        return Expanded(child: IconButton(
-          tooltip: '${direction < 0 ? "减小" : "增大"}$label', color: ink, iconSize: 16,
-          icon: readerGlyph(code, ink),
-          onPressed: disabled ? null : () {
-            num next = value + step * direction;
-            if (digits != 0) next = (next * 100).round() / 100;
-            if (next < min) next = min;
-            if (max != null && next > max) next = max;
-            change(map, key, next);
-          },
-        ));
+        // A tooltip overlay can detach the focused HTML input when it closes.
+        // Keep the accessible action name directly on the button instead.
+        return Expanded(child: Semantics(label: '${direction < 0 ? "减小" : "增大"}$label',
+          child: IconButton(color: ink, iconSize: 16,
+            icon: readerGlyph(code, ink),
+            onPressed: disabled ? null : () {
+              num next = value + step * direction;
+              if (digits != 0) next = (next * 100).round() / 100;
+              if (next < min) next = min;
+              if (max != null && next > max) next = max;
+              change(map, key, next);
+            },
+          )));
       }
       return row(label, [Container(width: 274, height: 36,
         decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(8), border: Border.all(color: edge)),
@@ -236,6 +250,6 @@ class _ReadingSettingsState extends State<ReadingSettings> with NoticeOverlay {
     final panel = ConstrainedBox(constraints: BoxConstraints(maxHeight: screen.height * .7 + (narrow ? 30 : 42)),
       child: body);
     if (!mobile) return readerPopover(screen, panel);
-    return Align(alignment: Alignment.bottomCenter, child: SizedBox(width: screen.width, child: panel));
+    return Align(alignment: Alignment.bottomCenter, child: readerDrawer(SizedBox(width: screen.width, child: panel), night));
   }
 }

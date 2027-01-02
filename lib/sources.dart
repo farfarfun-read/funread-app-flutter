@@ -143,36 +143,8 @@ class _SourcesScreenState extends State<SourcesScreen> with AutomaticKeepAliveCl
   }
 
   Future<void> _menu(BuildContext tile, Map item) async {
-    final box = tile.findRenderObject()! as RenderBox;
-    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final origin = widget.explore ? Offset(10, box.size.height) : Offset(box.size.width / 2 - 25, 66);
-    final anchor = box.localToGlobal(origin, ancestor: overlay);
-    final menu = widget.explore
-        ? ['edit', 'top', if (item['login'] == true) 'login', 'search', 'refresh', 'delete']
-        : ['top', 'edit', 'disable', 'delete'];
-    final action = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(anchor & Size.zero, Offset.zero & overlay.size),
-      items: [
-        for (final key in menu)
-          PopupMenuItem(value: key, child: Text(label(key))),
-      ],
-    );
+    final action = await homeSourceMenu(context, tile, item, widget.explore, label);
     if (!mounted || action == null) return;
-    if (action == 'delete') {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(label('prompt')),
-          content: Text('${label('confirm')}\n${item['name']}'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(label('no'))),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(label('yes'))),
-          ],
-        ),
-      );
-      if (confirmed != true || !mounted) return;
-    }
     if (item['revision'] != _revision) return;
     await _invoke(action, item);
     if (mounted && action == 'refresh') _explore.currentState?.refresh(item['key']);

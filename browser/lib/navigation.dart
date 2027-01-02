@@ -1,5 +1,45 @@
+import 'dart:js_interop';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:web/web.dart' as web;
+
+import 'system_text.dart';
+
+const projectUrl = 'https://github.com/farfarfun-read/funread-android';
+
+// A real href enables the native context menu, middle click and modified
+// clicks. Flutter owns ordinary activations, including Enter on a link.
+bool get modifiedLink {
+  final keys = HardwareKeyboard.instance;
+  return keys.isControlPressed || keys.isMetaPressed || keys.isShiftPressed || keys.isAltPressed;
+}
+
+void bindBrowserLinks() {
+  web.document.addEventListener('click', ((web.MouseEvent event) {
+    final target = event.target;
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        target == null || !target.isA<web.Element>()) return;
+    if ((target as web.Element).closest('flutter-view a[href]:not([download])') != null) event.preventDefault();
+  }).toJS, true.toJS);
+}
+
+void openBrowserTab(String url) {
+  if (!modifiedLink) web.window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+// A material button normally publishes a separate semantics node. A link
+// must own its child's focus and activation as well as its destination.
+class BrowserLink extends StatelessWidget {
+  const BrowserLink(this.url, {super.key, this.label, required this.child});
+  final String url;
+  final String? label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(link: true, linkUrl: Uri.parse(url), label: label, child: child));
+}
 
 class ServiceIcon extends CustomPainter {
   const ServiceIcon(this.route, this.color);
@@ -53,78 +93,95 @@ class _ServiceNavigationState extends State<ServiceNavigation> {
   Widget build(BuildContext context) {
     final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     Color tone(int light, int night) => Color(dark ? night : light);
+    final background = tone(0xfff6f7fb, 0xff12151d);
     final ink = tone(0xff1f2329, 0xffe5e7eb);
     final secondary = tone(0xff5a606c, 0xffa3aab8);
     final accent = tone(0xff105ffa, 0xff5e8bff);
-    final soft = accent.withAlpha(dark ? 38 : 26);
+    final card = tone(0xffffffff, 0xff1a1f2b);
+    final badge = tone(0xffdfe7fa, 0xff1d263e);
+    final soft = tone(0xffe7effe, 0xff242f4a);
     final width = MediaQuery.sizeOf(context).width;
     final pad = (width * .05).clamp(20.0, 48.0).toDouble();
     final font = (width * .05).clamp(28.0, 40.0).toDouble();
-    Widget tile(String route, String title, String description) {
+    final heroWidth = (width - 2 * pad).clamp(1.0, 820.0);
+    Widget tile(String route, String title, String description, double itemWidth) {
       final active = hover == route;
       final focused = focus == route;
-      return Semantics(link: true, child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200), transform: Matrix4.translationValues(0, active ? -3 : 0, 0),
-        decoration: BoxDecoration(color: tone(0xffffffff, 0xff1a1f2b),
+      return Semantics(link: true, linkUrl: Uri.parse('#$route'), child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200), curve: Curves.ease, transform: Matrix4.translationValues(0, active ? -3 : 0, 0),
+        decoration: BoxDecoration(color: card,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: active || focused ? accent : tone(0xffe5e7eb, 0xff2a3142)),
-          boxShadow: [if (active) BoxShadow(color: tone(0x140f172a, 0x66000000), blurRadius: 24, offset: const Offset(0, 8))]),
+          border: Border.all(color: active ? accent : tone(0xffe5e7eb, 0xff2a3142)),
+          boxShadow: [
+            if (active) BoxShadow(color: tone(0x140f172a, 0x66000000), blurRadius: dark ? 23.4 : 19.9,
+              offset: Offset(0, dark ? 10 : 8)),
+            if (focused) ...[
+              BoxShadow(color: accent, spreadRadius: 4),
+              BoxShadow(color: background, spreadRadius: 2),
+            ],
+          ]),
         child: Material(type: MaterialType.transparency, child: InkWell(
           onHover: (value) => setState(() => hover = value ? route : null),
           onFocusChange: (value) => setState(() => focus = value ? route : null),
           onTap: () async {
+            if (modifiedLink) return;
             await Navigator.pushNamed(context, route);
             if (mounted) web.document.title = '趣读 · FunRead Web 服务';
           },
-          borderRadius: BorderRadius.circular(16), hoverColor: Colors.transparent,
+          borderRadius: BorderRadius.circular(16), hoverColor: Colors.transparent, focusColor: Colors.transparent,
           child: Padding(padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 22),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
               Container(width: 44, height: 44, decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(12)),
                 alignment: Alignment.center, child: CustomPaint(size: const Size.square(22), painter: ServiceIcon(route, accent))),
-              Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
-              Text(description, style: TextStyle(fontSize: 13, height: 1.55, color: secondary)),
+              SystemLabel(title, 18, ink, card, weight: 700),
+              SystemLabel(description, 13, secondary, card, height: 1.55, width: (itemWidth - 46).clamp(1.0, 820.0)),
             ])),
         )),
       ));
     }
     return Title(title: '趣读 · FunRead Web 服务', color: ink, child: Scaffold(
-      backgroundColor: tone(0xfff6f7fb, 0xff12151d),
+      backgroundColor: background,
       body: LayoutBuilder(builder: (_, viewport) => SingleChildScrollView(
         padding: EdgeInsets.all(pad), child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: (viewport.maxHeight - pad * 2).clamp(0.0, double.infinity).toDouble()),
           child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 820),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Container(padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 14),
-                decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(24)),
-                child: Text('FunRead Web Service', style: TextStyle(color: accent, fontWeight: FontWeight.w600, fontSize: 13))),
+                decoration: BoxDecoration(color: badge, borderRadius: BorderRadius.circular(24)),
+                child: SystemLabel('FunRead Web Service', 13, accent, badge, weight: 600)),
               const SizedBox(height: 14),
-              Text('趣读 · 书香随行', textAlign: TextAlign.center, style: TextStyle(fontSize: font, letterSpacing: font * .04,
-                color: ink, fontFamily: 'Noto Serif CJK SC', fontWeight: FontWeight.bold)),
+              SystemLabel('趣读 · 书香随行', font, ink, background, weight: 700, serif: true, letterSpacing: .04,
+                headingLevel: 1, center: true, width: heroWidth),
               const SizedBox(height: 10),
-              Text('局域网书架同步、在线阅读、书源与订阅源编辑及 WiFi 传书一站式入口', textAlign: TextAlign.center,
-                style: TextStyle(color: secondary, fontSize: 15, height: 1.6)),
+              SystemLabel('局域网书架同步、在线阅读、书源与订阅源编辑及 WiFi 传书一站式入口',
+                15, secondary, background, height: 1.6, center: true, width: heroWidth),
               const SizedBox(height: 36),
               LayoutBuilder(builder: (_, size) {
                 final columns = ((size.maxWidth + 16) ~/ 236).clamp(1, 3);
                 final itemWidth = (size.maxWidth - 16 * (columns - 1)) / columns;
-                return SizedBox(width: size.maxWidth, child: Wrap(spacing: 16, runSpacing: 16, children: [
-                  for (final (route, title, description) in entries)
-                    SizedBox(width: itemWidth, child: tile(route, title, description)),
-                ]));
+                // Each row stretches to its longest description, like the service page's CSS grid.
+                return Column(spacing: 16, children: [
+                  for (var row = 0; row < entries.length; row += columns)
+                    IntrinsicHeight(child: Row(spacing: 16, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      for (final (route, title, description) in entries.skip(row).take(columns))
+                        SizedBox(width: itemWidth, child: tile(route, title, description, itemWidth)),
+                    ])),
+                ]);
               }),
               const SizedBox(height: 32),
-              Wrap(alignment: WrapAlignment.center, spacing: 18, children: [
+              Wrap(alignment: WrapAlignment.center, spacing: 18, runSpacing: 18, children: [
                 for (final (label, url) in [
                   ('帮助文档', 'help/index.html'),
-                  ('FunRead GitHub', 'https://github.com/farfarfun-read/funread-android'),
+                  ('FunRead GitHub', projectUrl),
                   ('farfarfun', 'https://github.com/farfarfun'),
-                ]) Semantics(link: true, child: InkWell(onTap: () {
+                ]) Semantics(link: true, linkUrl: Uri.parse(url), child: InkWell(hoverColor: Colors.transparent,
+                  onHover: (value) => setState(() => hover = value ? url : null), onTap: () {
                   if (url.startsWith('https:')) {
-                    web.window.open(url, '_blank', 'noopener,noreferrer');
-                  } else {
+                    openBrowserTab(url);
+                  } else if (!modifiedLink) {
                     web.window.location.assign(url);
                   }
-                }, child: Text(label, style: TextStyle(color: secondary, fontSize: 13)))),
+                }, child: SystemLabel(label, 13, hover == url ? accent : secondary, background, transition: 'color .15s ease'))),
               ]),
             ]),
           )),

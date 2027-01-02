@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app/aloud_config.dart';
+import 'package:funread_app/reader_theme.dart' show ReaderSwitch;
 
 void main() {
   testWidgets('system voices cannot be edited and duplicate HTTP names use distinct ids', (tester) async {
@@ -121,11 +122,20 @@ void main() {
     final toggle = tester.widget<Switch>(pause);
     expect(toggle.onChanged, isNull);
     expect(toggle.thumbColor!.resolve({WidgetState.disabled, WidgetState.selected}), const Color(0xffbdbdbd));
-    expect(toggle.trackColor!.resolve({}), const Color(0x43000000));
-    expect(toggle.trackColor!.resolve({WidgetState.selected}), const Color(0x80006622));
+    final palette = SwitchTheme.of(tester.element(pause)).trackColor!;
+    expect(palette.resolve({}), const Color(0x43000000));
+    expect(palette.resolve({WidgetState.selected}), const Color(0x80006622));
+    expect(toggle.trackColor!.resolve({}), Colors.transparent);
+    final track = find.descendant(of: find.byType(ReaderSwitch).last, matching: find.byType(AnimatedContainer));
+    Color? trackColor() => (tester.widget<AnimatedContainer>(track).decoration as BoxDecoration).color;
+    expect(tester.getSize(pause), const Size(46, 43));
+    expect(tester.getSize(track), const Size(22, 14));
+    expect(tester.getCenter(track), tester.getCenter(pause));
+    expect(trackColor(), const Color(0x1f000000));
     expect(tester.widget<Scrollbar>(find.byType(Scrollbar)).thickness, 4);
     expect(find.text(''), findsNothing);
     expect(tester.getSize(find.text('来电暂停')).height, 22);
+    expect(tester.getTopLeft(find.text('来电暂停')).dy - tester.getTopLeft(find.text('忽略焦点')).dy, 67);
     expect(find.ancestor(of: find.text('来电暂停'), matching: find.byType(Opacity)), findsNothing);
     await tester.tap(find.text('来电暂停'));
     expect(calls, isEmpty);
@@ -137,6 +147,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(pause).onChanged, isNotNull);
     expect(tester.widget<Switch>(pause).value, isTrue);
+    expect(trackColor(), const Color(0x80006622));
     await tester.tap(pause);
     expect(calls.last.arguments, {'key': 'pauseReadAloudWhilePhoneCalls', 'value': false});
     await tester.tap(find.text('引擎'));

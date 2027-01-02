@@ -3,16 +3,23 @@ import 'package:flutter/services.dart';
 
 import 'number_picker.dart';
 import 'app_labels.dart';
+import 'reader_theme.dart';
 
-Future<int?> readerChoice(BuildContext context, String title, List items, {Map? colors, int selected = -2}) {
+typedef ReaderChoiceItemBuilder = Widget Function(int index, Widget Function(String label, {bool enabled}) option);
+
+Future<int?> readerChoice(BuildContext context, String title, List items, {
+  Map? colors, int selected = -2, ReaderChoiceItemBuilder? itemBuilder,
+}) {
   final scheme = Theme.of(context).colorScheme;
-  return showDialog<int>(
-    context: context, barrierColor: const Color(0x99000000),
+  final selector = selected == -2;
+  return readerDialog<int>(
+    context: context,
     builder: (dialog) => Dialog(
       insetPadding: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: SizedBox(width: 560, height: (title.isEmpty ? 8 : 62) + (selected == -2 ? 0 : 48) + 48.0 * items.length,
+      child: SizedBox(width: 560, height: (title.isEmpty ? 8 : 64) + (selector ? 0 : 48) + 48.0 * items.length,
         child: ReaderChoiceList(
+          selector: selector, itemBuilder: itemBuilder,
           config: {
             'text': colors?['text'] ?? scheme.onSurface.toARGB32(),
             'secondary': colors?['secondary'] ?? scheme.onSurfaceVariant.toARGB32(),
@@ -110,16 +117,20 @@ class _ChoiceState extends State<ReaderChoicePanel> {
         )),
       ]);
     }
-    return ReaderChoiceList(config: config, select: (index) =>
+    return ReaderChoiceList(config: config, standalone: true, select: (index) =>
       _channel.invokeMethod<void>(index == null ? 'cancel' : 'pick', index));
   });
 }
 
 class ReaderChoiceList extends StatelessWidget {
-  const ReaderChoiceList({super.key, required this.config, required this.select});
+  const ReaderChoiceList({super.key, required this.config, required this.select,
+      this.selector = false, this.standalone = false, this.itemBuilder});
 
   final Map config;
   final ValueChanged<int?> select;
+  final bool selector;
+  final bool standalone;
+  final ReaderChoiceItemBuilder? itemBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -128,16 +139,33 @@ class ReaderChoiceList extends StatelessWidget {
     final selected = config['selected'] as int;
     final radio = selected != -2;
     final items = config['items'] as List;
-    return Material(color: Color(config['background']), child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if ((config['title'] as String).isNotEmpty)
-          Padding(padding: EdgeInsets.fromLTRB(24, radio ? 20 : 21, 24, radio ? 10 : 9),
-          child: Text(config['title'], style: TextStyle(fontSize: 20, color: color, letterSpacing: 0,
-            height: 1.2, fontWeight: FontWeight.w500))),
-        Expanded(child: ListView.builder(padding: const EdgeInsets.only(bottom: 8),
-          itemCount: items.length, itemBuilder: (context, index) => Semantics(
+    final title = config['title'] as String;
+    // The standalone host allocates 302/350 dp for five options. Its header
+    // is 54 dp, while an in-app Android dialog uses 56 dp.
+    final inset = standalone
+        ? EdgeInsets.fromLTRB(24, radio ? 20 : 21, 24, radio ? 10 : 9)
+        : const EdgeInsets.fromLTRB(24, 18, 24, 8);
+    final heading = TextStyle(fontSize: 20, color: color, letterSpacing: 0,
+        height: standalone ? 1.2 : 1.5, fontWeight: FontWeight.w500);
+    final header = Padding(padding: inset, child: Text(title, style: heading));
+    return Material(color: Color(config['background']), child: LayoutBuilder(builder: (context, bounds) {
+      // A long translated title at accessibility sizes must not push all rows
+      // out of the viewport. Keep normal headers pinned like AlertDialog.
+      final metrics = TextPainter(
+        text: TextSpan(text: title, style: DefaultTextStyle.of(context).style.merge(heading)),
+        textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: (bounds.maxWidth - inset.horizontal).clamp(0, double.infinity));
+      final scrollTitle = title.isNotEmpty && metrics.height + inset.vertical + (radio ? 104 : 48) > bounds.maxHeight;
+      metrics.dispose();
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (title.isNotEmpty && !scrollTitle) header,
+        Expanded(child: ListView.builder(padding: EdgeInsets.only(bottom: radio ? 0 : 8),
+          itemCount: items.length + (scrollTitle ? 1 : 0), itemBuilder: (context, row) {
+          if (scrollTitle && row == 0) return header;
+          final index = scrollTitle ? row - 1 : row;
+          Widget option(String label, {bool enabled = true}) => Semantics(
             checked: radio ? index == selected : null, inMutuallyExclusiveGroup: radio,
-            child: InkWell(onTap: () => select(index),
+            child: InkWell(onTap: enabled ? () => select(index) : null,
               child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(padding: EdgeInsets.symmetric(horizontal: radio ? 16 : 24),
                   child: Row(children: [
@@ -147,15 +175,19 @@ class ReaderChoiceList extends StatelessWidget {
                         color: index == selected ? accent : Color(config['secondary']))),
                       const SizedBox(width: 16),
                     ],
-                    Expanded(child: Text(items[index], style: TextStyle(
-                      fontSize: radio ? 18 : 16, color: color, letterSpacing: 0))),
-                  ]))))))),
+                    Expanded(child: Text(label, style: radio
+                        ? TextStyle(fontSize: 18, height: 24 / 18, color: color, letterSpacing: 0)
+                        : readerOptionTextStyle(label, color))),
+                  ])))));
+          return itemBuilder?.call(index, option) ?? option(items[index]);
+        })),
         if (radio) Align(alignment: AlignmentDirectional.centerEnd, child: Padding(
-          padding: const EdgeInsetsDirectional.only(end: 16),
+          padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 12, 4),
           child: TextButton(onPressed: () => select(null),
-            child: Text((config['labels']['cancel'] as String).toUpperCase(), style: TextStyle(color: accent))),
+            child: Text((config['labels']['cancel'] as String).toUpperCase(),
+                style: TextStyle(fontSize: 14, color: accent, letterSpacing: 0))),
         )),
-      ],
-    ));
+      ]);
+    }));
   }
 }

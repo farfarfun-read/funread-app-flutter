@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:image_picker/image_picker.dart' show ImagePicker, ImageSource;
 import 'package:path_provider/path_provider.dart';
@@ -22,47 +23,101 @@ Future<XFile?> pickLocalFile(BuildContext context, Map colors, List<String> exte
   return file == null ? null : XFile(file.path);
 }
 
+Future<XFile?> pickJsonFile(BuildContext context, Map colors) async {
+  const extensions = ['txt', 'json', 'zip'];
+  final choice = await fileActions(context, colors, context.label('select_file', '选择文件'),
+      filePickerOptions(context), picker: true);
+  if (choice == null || !context.mounted) return null;
+  if (choice == 0) {
+    try {
+      return await openFile(acceptedTypeGroups: [
+        const XTypeGroup(extensions: extensions, mimeTypes: ['text/*']),
+      ]);
+    } on PlatformException catch (error) {
+      // Only a missing Android document picker falls back to the app picker.
+      if (error.code != 'ActivityNotFoundException') rethrow;
+      if (!context.mounted) return null;
+    }
+  }
+  return pickLocalFile(context, colors, extensions, system: false);
+}
+
+// The editor inserts a reference. Do not turn a document URI into a temporary copy.
+Future<String?> pickFileReference(BuildContext context, Map colors) async {
+  final choice = await fileActions(context, colors, context.label('select_file', '选择文件'),
+      filePickerOptions(context), picker: true);
+  if (choice == null || !context.mounted) return null;
+  if (choice == 0) {
+    final result = await FlutterFileDialog.pickFile(params: const OpenFileDialogParams(copyFileToCacheDir: false));
+    if (result == null) return null;
+    final uri = Uri.parse(result);
+    if (uri.scheme == 'content' && uri.hasAuthority) return result;
+    if (uri.scheme == 'file' || uri.scheme.isEmpty && result.startsWith('/')) return uri.toFilePath();
+    throw const FormatException('文件地址无效');
+  }
+  return (await pickAppPath(context, colors, extensions: const []))?.path;
+}
+
 Future<XFile?> pickArtwork(BuildContext context, Map colors) async {
   final choice = await fileActions(context, colors, context.label('select_image', '选择图片'), [
     context.label('sys_image_picker', '系统图片选择器'), ...filePickerOptions(context),
-  ]);
+  ], picker: true);
   if (choice == null || !context.mounted) return null;
   if (choice == 0) return ImagePicker().pickImage(source: ImageSource.gallery, requestFullMetadata: false);
   return pickLocalFile(context, colors, const ['jpg', 'jpeg', 'webp', 'png'], system: choice == 1);
 }
 
-typedef SaveDocument = Future<void> Function(String name, Uint8List bytes, String mime);
+typedef SaveDocument = Future<String> Function(String name, Uint8List bytes, String mime);
 
-Future<void> writeNewFile(Directory folder, String name, Uint8List bytes) async {
+Future<Uri> writeNewFile(Directory folder, String name, Uint8List bytes) async {
   if (!folder.isAbsolute || name.isEmpty || name == '.' || name == '..' || name.contains(RegExp(r'[/\\\x00-\x1f]')) ||
-      await folder.resolveSymbolicLinks() != folder.path) {
+      Directory(await folder.resolveSymbolicLinks()).uri != folder.uri) {
     throw const FileSystemException('文件名或保存目录无效');
   }
-  final target = File('${folder.path}/$name');
+  final target = File.fromUri(folder.uri.resolve(Uri.encodeComponent(name)));
   await target.create(exclusive: true);
   try {
     await target.writeAsBytes(bytes, flush: true);
+    return target.uri;
   } catch (_) {
     if (await target.exists()) await target.delete();
     rethrow;
   }
 }
 
-Future<SaveDocument?> pickExportFolder(BuildContext context, Map colors, {String? title}) async {
+Map exportColors(BuildContext context) {
+  final colors = Theme.of(context).colorScheme;
+  return context.findAncestorWidgetOfExactType<ReaderTheme>()?.config ?? {
+    'primary': colors.primary.toARGB32(), 'accent': colors.primary.toARGB32(),
+    'background': colors.surface.toARGB32(), 'text': colors.onSurface.toARGB32(),
+  };
+}
+
+Future<(Uri, DirectoryLocation?)?> pickExportDirectory(BuildContext context, Map colors, {
+  String? title, Uri? previous, Future<void> Function()? pickFiles, Future<void> Function()? upload,
+}) async {
   final manual = context.label('manual_input', '手动输入');
-  final mode = await fileActions(context, colors, title ?? context.label('select_folder', '选择文件夹'), [
+  final choice = await fileActions(context, colors, title ?? context.label('select_folder', '选择文件夹'), [
+    if (upload != null) context.label('upload_url', '上传 URL'),
     context.label('sys_folder_picker', '系统文件夹选择器'), context.label('app_folder_picker', '自带文件夹选择器'), manual,
-  ]);
-  if (!context.mounted || mode == null) return null;
+    if (previous != null) previous.scheme == 'file' ? previous.toFilePath() : previous.toString(),
+    if (pickFiles != null) context.label('sys_file_picker', '系统文件选择器'),
+  ], picker: true);
+  if (!context.mounted || choice is! int) return null;
+  if (upload != null && choice == 0) {
+    await upload();
+    return null;
+  }
+  final mode = upload == null ? choice : choice - 1;
+  if (mode == 3 && previous != null) return (previous, null);
+  if (mode == (previous == null ? 3 : 4) && pickFiles != null) {
+    await pickFiles();
+    return null;
+  }
   if (mode == 0) {
     final directory = await FlutterFileDialog.pickDirectory();
     if (directory == null) return null;
-    return (name, bytes, mime) async {
-      final path = await FlutterFileDialog.saveFileToDirectory(
-        directory: directory, data: bytes, fileName: name, mimeType: mime,
-      );
-      if (path == null) throw const FileSystemException('保存失败，请检查目录和文件名');
-    };
+    return (Uri.parse(directory.toString()), directory);
   }
   final Directory folder;
   if (mode == 1) {
@@ -76,12 +131,44 @@ Future<SaveDocument?> pickExportFolder(BuildContext context, Map colors, {String
     if (!selected.isAbsolute) throw const FormatException('请输入文件夹的完整路径');
     folder = Directory(await selected.resolveSymbolicLinks());
   }
-  return (name, bytes, mime) => writeNewFile(folder, name, bytes);
+  return (folder.uri, null);
 }
 
-Future<Object?> fileActions(BuildContext context, Map colors, String title, List<String> items, {String? hint}) =>
-    showDialog<Object>(
-      context: context, barrierColor: const Color(0x99000000),
+Future<SaveDocument?> pickExportFolder(BuildContext context, Map colors, {
+  String? title, Future<void> Function()? upload,
+}) async {
+  final selection = await pickExportDirectory(context, colors, title: title, upload: upload);
+  if (selection == null) return null;
+  final (uri, directory) = selection;
+  return (name, bytes, mime) async {
+    if (directory == null) {
+      return (await writeNewFile(Directory.fromUri(uri), name, bytes)).toString();
+    }
+    final path = await FlutterFileDialog.saveFileToDirectory(
+      directory: directory, data: bytes, fileName: name, mimeType: mime,
+    );
+    if (path == null || path.isEmpty) throw const FileSystemException('保存失败，请检查目录和文件名');
+    // Android's file dialog returns Uri.getPath(), with both document IDs
+    // decoded. Restore the provider and encode the complete child ID as one segment.
+    if (uri.scheme == 'content' && uri.pathSegments.length == 2 && uri.pathSegments.first == 'tree') {
+      final prefix = '/tree/${uri.pathSegments.last}/document/';
+      if (path.startsWith(prefix) && path.length > prefix.length) {
+        return '$uri/document/${Uri.encodeComponent(path.substring(prefix.length))}';
+      }
+    }
+    return path;
+  };
+}
+
+// HandleFileActivity adds the day/night transparent50 resource below its alert.
+Color _pickerShade(BuildContext context) => Color.alphaBlend(const Color(0x99000000),
+    Theme.of(context).brightness == Brightness.dark ? const Color(0x50ffffff) : const Color(0x50000000));
+
+Future<Object?> fileActions(BuildContext context, Map colors, String title, List<String> items,
+    {String? hint, bool picker = false}) =>
+    readerDialog<Object>(
+      context: context,
+      barrierColor: picker || hint != null ? _pickerShade(context) : const Color(0x99000000),
       builder: (dialog) => Dialog(
         insetPadding: const EdgeInsets.symmetric(vertical: 24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -106,8 +193,8 @@ Future<FileSystemEntity?> pickAppPath(BuildContext context, Map colors, {List<St
   final files = PrivateFiles(root, (_) async {}, (_) async => false);
   final title = extensions == null ? context.label('select_folder', '选择文件夹') : context.label('select_file', '选择文件');
   List<Map> entries = [];
-  return showDialog<FileSystemEntity>(
-    context: context, barrierColor: const Color(0x99000000),
+  return readerDialog<FileSystemEntity>(
+    context: context, barrierColor: _pickerShade(context),
     builder: (dialog) => Dialog(
       insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
       child: FileManagerScreen(picker: true, config: {
@@ -135,8 +222,8 @@ Future<FileSystemEntity?> pickAppPath(BuildContext context, Map colors, {List<St
         data['items'] = entries;
         for (final entry in entries) {
           if (entry['icon'] == 'file') {
-            entry['enabled'] = extensions != null && entry['name'].contains('.') &&
-                extensions.contains(entry['name'].split('.').last.toLowerCase());
+            entry['enabled'] = extensions != null && (extensions.isEmpty || entry['name'].contains('.') &&
+                extensions.contains(entry['name'].split('.').last.toLowerCase()));
           }
         }
         return data;
@@ -176,7 +263,7 @@ class _FileActionsState extends State<FileActionsPanel> {
               child: Container(
                 height: manual ? 52 : 55,
                 alignment: AlignmentDirectional.centerStart,
-                padding: EdgeInsets.fromLTRB(24, manual ? 12 : 10, 24, 0),
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
                 child: Text(
                   config['title'],
                   maxLines: 2,
@@ -380,9 +467,8 @@ class _FileManagerState extends State<FileManagerScreen> {
     }).toList();
     final primary = Color(config['primary']);
     final fg = readerBrightness(primary) == Brightness.dark ? Colors.white : Colors.black87;
-    final shade = readerBrightness(Color(config['background'])) == Brightness.dark
-        ? const Color(0x10ffffff)
-        : const Color(0x10000000);
+    final dark = readerBrightness(Color(config['background'])) == Brightness.dark;
+    final shade = dark ? const Color(0x10ffffff) : const Color(0x10000000);
     final text = Color(config['text']);
     final secondary = Color(config['secondary'] ?? config['text']);
     final style = TextStyle(color: widget.picker ? text : secondary, fontSize: 14, letterSpacing: 0);
@@ -422,7 +508,8 @@ class _FileManagerState extends State<FileManagerScreen> {
                   ],
                 )
               : AppBar(
-                  leading: BackButton(onPressed: _busy ? null : back),
+                  elevation: 0,
+                  leading: BackButton(onPressed: _busy ? null : back, color: fg.withValues(alpha: .7)),
                   titleSpacing: 0,
                   actions: [
                     if (config['upload'] == true)
@@ -493,7 +580,7 @@ class _FileManagerState extends State<FileManagerScreen> {
                 Material(
                   elevation: 5,
                   shadowColor: const Color(0x55000000),
-                  color: Color(config['card']),
+                  color: widget.picker ? Color(config['card']) : Color(dark ? 0xff1c2233 : 0xffffffff),
                   child: SizedBox(
                     height: 24,
                     child: ListView(

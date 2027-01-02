@@ -2,11 +2,68 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app/file_manager.dart';
+import 'package:funread_app/reader_theme.dart' show ReaderSearchHint;
 
 void main() {
+  testWidgets('筛选提示图标跟随字号，半像素起点保持图标边角透明', (tester) async {
+    const key = Key('hint');
+    for (final scale in [1.0, 1.3]) {
+      await tester.pumpWidget(MaterialApp(home: Center(child: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+        child: const RepaintBoundary(key: key, child: SizedBox(width: 160, height: 30,
+          child: Padding(padding: EdgeInsets.only(left: .5),
+            child: ReaderSearchHint(label: '筛选', foreground: Colors.white)))),
+      ))));
+      await tester.pumpAndSettle();
+      final bounds = tester.getRect(find.byKey(key));
+      expect(tester.getTopLeft(find.text('筛选')).dx - bounds.left, closeTo(6.5 + 14 * scale, .01));
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+      await tester.runAsync(() async {
+        for (final ratio in [1.0, 2.0]) {
+          final image = await boundary.toImage(pixelRatio: ratio);
+          try {
+            final bytes = (await image.toByteData())!;
+            int alpha(double x, double y) {
+              final px = ((3.5 + x * scale) * ratio).floor();
+              final py = ((16 + (y - 7) * scale) * ratio).floor();
+              return bytes.getUint8((py * image.width + px) * 4 + 3);
+            }
+            expect(alpha(12.9, .8), 0);
+            expect(alpha(1, 13.4), 0);
+            expect(alpha(6, 6), 0);
+            expect(alpha(6.3, .5), greaterThan(40));
+            expect(alpha(11.5, 11.4), greaterThan(40));
+          } finally {
+            image.dispose();
+          }
+        }
+      });
+    }
+  });
+
+  testWidgets('文件管理路径栏使用日夜卡片色，工具栏阴影不压在路径上', (tester) async {
+    for (final (background, card) in [(0xfff6f7fb, 0xffffffff), (0xff121621, 0xff1c2233)]) {
+      await tester.pumpWidget(MaterialApp(home: FileManagerScreen(
+        key: ValueKey(background),
+        config: {
+          'hint': '筛选', 'labels': {'clear': '清空'}, 'primary': 0xff2435c8,
+          'background': background, 'card': background, 'text': 0xff212121,
+        },
+        action: (_, _) async => {'path': [], 'items': [], 'revision': 1},
+      )));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppBar>(find.byType(AppBar)).elevation, 0);
+      expect(tester.widget<BackButton>(find.byType(BackButton)).color, Colors.white.withValues(alpha: .7));
+      final path = find.ancestor(of: find.text('root'), matching: find.byType(Material)).first;
+      expect(tester.widget<Material>(path).color, Color(card));
+      expect(tester.getSize(path).height, 24);
+    }
+  });
+
   test('自带和手动导出保留同名文件并拒绝越界路径、链接及失效目录', () async {
     final root = await Directory.systemTemp.createTemp('funread-folder-');
     addTearDown(() => root.delete(recursive: true));
@@ -92,6 +149,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('选择文件'), findsOneWidget);
     expect(find.text('系统'), findsNWidgets(2));
+    final top = tester.getTopLeft(find.byType(FileActionsPanel)).dy;
+    expect(tester.getCenter(find.text('选择文件')).dy - top, 33.5);
+    expect(tester.getCenter(find.text('系统').first).dy - top, 79);
     await tester.tap(find.text('系统').last);
     await tester.pump();
     expect(selected, [2]);

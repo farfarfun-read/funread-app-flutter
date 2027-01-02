@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,46 @@ import 'package:funread_app/sources.dart';
 import 'store.dart';
 
 void main() {
+  for (final night in [false, true]) {
+    testWidgets('发现分类保留行距、圆角和展开位置，过期请求不能覆盖另一书源 night=$night', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 240);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final old = Completer<List<Map>>();
+      final opened = <String>[];
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(brightness: night ? Brightness.dark : Brightness.light),
+        home: Scaffold(body: ExploreList(
+          items: [for (var i = 0; i < 12; i++) {'name': '书源$i', 'key': '$i'}],
+          load: (item) async => item['key'] == '0' ? await old.future :
+              [{'title': '热门', 'url': '/hot'}, {'title': '说明', 'url': null}],
+          open: (item, title, url) async => opened.add("${item['key']}:$url"),
+          onMenu: (_, _) {}, empty: '空', eInk: false,
+          text: night ? Colors.white : Colors.black, secondary: Colors.grey, accent: Colors.blue,
+        )),
+      ));
+      Finder material(String title) => find.ancestor(of: find.text(title), matching: find.byType(Material)).first;
+      expect(tester.getRect(material('书源0')), const Rect.fromLTWH(16, 12, 288, 34));
+      expect(tester.widget<Material>(material('书源0')).color, Color(night ? 0x10ffffff : 0x10000000));
+      await tester.tap(find.text('书源0'));
+      await tester.pump();
+      await tester.tap(find.text('书源2'));
+      await tester.pumpAndSettle();
+      old.complete([{'title': '旧结果', 'url': '/old'}]);
+      await tester.pumpAndSettle();
+      expect(find.text('旧结果'), findsNothing);
+      expect(tester.getTopLeft(material('书源2')).dy, 12);
+      final button = material('热门');
+      expect(tester.getTopLeft(button), const Offset(30, 60));
+      expect(tester.widget<Material>(button).borderRadius, BorderRadius.circular(16));
+      expect(tester.widget<Material>(button).color, Color(night ? 0x634d4d4d : 0x63acacac));
+      await tester.tap(find.text('说明'));
+      await tester.tap(find.text('热门'));
+      expect(opened, ['2:/hot']);
+    });
+  }
+
   testWidgets('discovery expands one source and dispatches categories and login to it', (tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
@@ -63,6 +105,8 @@ void main() {
     expect(find.text('最新'), findsNothing);
     await tester.longPress(find.text('乙'));
     await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(PopupMenuItem<String>).first).width, 196);
+    expect(tester.getTopLeft(find.byType(PopupMenuItem<String>).first).dx, 16);
     await tester.tap(find.text('登录'));
     await tester.pumpAndSettle();
     expect(calls.last.method, 'login');

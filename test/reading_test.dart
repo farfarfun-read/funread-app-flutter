@@ -2,13 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app/api.dart';
+import 'package:funread_app/book_search.dart' show searchChapterMatches;
 import 'package:funread_app/library_manga.dart';
 import 'package:funread_app/library_offline.dart';
 import 'package:funread_app/library_reader.dart';
+import 'package:funread_app/library_web.dart';
 import 'package:funread_app/manga_pages.dart';
+import 'package:funread_app/reader_actions.dart';
 import 'package:funread_app/reading_pages.dart';
 import 'package:funread_app/reading_settings.dart';
 
@@ -53,6 +55,339 @@ void main() {
     expect(traditional.text, '幹部 乾杯 髮型 發現 𠗣');
     final simplified = await ReadingText.create('書 機車 槃 𠗣', {'converter': 1});
     expect(simplified.text, '书 機車 槃 㓆');
+  });
+
+  test('网页空格实体按连续段合并，保留单个带引号的示例和其他字面 HTML', () {
+    for (final token in ['&nbsp;', '&amp;nbsp;', '&amp;amp;nbsp;', '&AMP;amp;#x0a0;', '&#160;', '&#xA0;', '&#xa0;', '\u00a0']) {
+      expect(normalizeOnlineSpaces('甲${token * 8}乙'), '甲 乙');
+      expect(normalizeOnlineSpaces('甲$token乙'), '甲 乙');
+      expect(chapterParagraphs(normalizeOnlineSpaces('甲\n$token\n乙'), ''), '甲\n乙');
+    }
+    const examples = '“&nbsp;” 和 `&amp;nbsp;`、&#169;、&lt;img&gt;、甲&amp;乙、‘&amp;amp;nbsp;’、&amp;amp;lt;';
+    expect(normalizeOnlineSpaces(examples), examples);
+    final offsets = <List<int>>[];
+    expect(normalizeOnlineSpaces('😀&nbsp;甲&#160;&#xa0;雪', offsets: offsets), '😀 甲 雪');
+    expect(offsets, [[8, 3], [21, 5]]);
+  });
+
+  test('已缓存在线章节离线去空格实体和空段，插图、书签、搜索保留坐标，本地和手改原样显示', () async {
+    final root = await Directory.systemTemp.createTemp('fr-cached-spaces-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    const origin = 'https://cached.test';
+    const url = 'cached-book';
+    const style = {'converter': 2, 'indent': 2};
+    db.preferences({'readingStyle': style});
+    await db.importSources(false, false, [{'bookSourceUrl': origin, 'bookSourceName': '旧书源'}]);
+    final source = await db.source(false, origin);
+    await db.onlineBook({
+      'origin': origin, 'bookUrl': url, 'tocUrl': 'toc', 'name': '旧书', 'author': '甲',
+    }, [
+      {'title': '第一章', 'url': 'c', 'volume': false, 'vip': false, 'pay': false},
+    ], source['lastUpdateTime']);
+    final book = (await db.book(url))!;
+    final chapters = await db.readingDirectory(book);
+    final row = chapters.single;
+    final raw = '第一章\n${'&nbsp;' * 8}㓆😀甲&nbsp;乙\n\n&nbsp;\n&amp;nbsp;&amp;amp;nbsp;&#xA0;&#160;雪';
+    final mark = raw.indexOf('雪');
+    await db.cacheText(source, row, ChapterContent(raw, ['$origin/figure'], [mark]));
+    final page = await chapterSource(db, book, null, chapters, 0);
+    expect(page.text, raw);
+    expect(page.anchors, [mark]);
+    final filtered = await db.filteredChapter(book, row, page.text, anchors: page.anchors);
+    final shown = await ReadingText.fromChapter(filtered, style);
+    expect(shown.text, '　　𠗣😀甲 乙\n　　雪');
+    expect(shown.original(shown.text.indexOf('雪')), mark);
+    expect(shown.rendered(mark), shown.text.indexOf('雪'));
+    final image = shown.withImages(filtered.anchors);
+    expect(image.text, '　　𠗣😀甲 乙\n　　\ufffc雪');
+    expect(image.original(image.text.indexOf('雪')), mark);
+    final hits = searchChapterMatches(row: row, title: row['title'], body: shown, query: '雪');
+    expect(hits[0].position, mark);
+    await db.bookmark(row, hits[0].position, '雪', '旧缓存');
+    expect((await db.marks(book)).single['chapterPos'], mark);
+    final web = LibraryWeb(db, root);
+    final fields = {'url': [url], 'index': ['0']};
+    expect(await web.handle('/getBookContent', fields, '', null, () => true), shown.text);
+    expect(await db.cachedText(row), raw);
+    final txt = await exportBook(db, book, chapters, false);
+    expect(await txt.readAsString(), endsWith('第一章\n　　㓆😀甲 乙\n　　雪'));
+    final epub = await exportBook(db, book, chapters, true);
+    final otherRoot = await root.createTemp('cached-epub-');
+    final other = await Library.open(otherRoot.path, 'zh_CN');
+    addTearDown(other.close);
+    final exportedUrl = await importPrivateBook(other, otherRoot, epub.name, epub.saveTo);
+    final exported = await other.localChapter((await other.directory(exportedUrl)).last);
+    expect(exported, contains('㓆😀甲 乙'));
+    expect(exported, isNot(contains('&nbsp;')));
+    expect(await db.cachedText(row), raw);
+    const literal = '&nbsp;&nbsp;甲&amp;nbsp;乙';
+    await db.editChapter(row, null, row['title'], literal);
+    expect(await web.handle('/getBookContent', fields, '', null, () => true), '　　$literal');
+    expect(await db.chapterEdit(row), literal);
+    expect(await (await exportBook(db, book, chapters, false)).readAsString(), endsWith('　　$literal'));
+    final path = await importPrivateBook(db, root, '本地.txt', (path) async {
+      await File(path).writeAsString('第一章\n$literal');
+    });
+    fields['url'] = [path];
+    expect(await web.handle('/getBookContent', fields, '', null, () => true), '　　$literal');
+    final local = (await db.book(path))!;
+    final localText = await exportBook(db, local, await db.directory(path), false);
+    expect(await localText.readAsString(), endsWith('　　$literal'));
+  });
+
+  test('Web 刷新 TXT 复用原版规则，保留 BOM、空白起始和已编辑的标题', () async {
+    final root = await Directory.systemTemp.createTemp('fr-web-local-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    await db.seedToc();
+    final web = LibraryWeb(db, root);
+    for (final (name, prefix, title) in [('utf8', '\ufeff', '前言'), ('prefixed', '\n', '第一章 开篇')]) {
+      final text = '$prefix第一章 开篇\r\n起点😀\r\n第二章 雪\r\n终点';
+      final path = await importPrivateBook(db, root, '$name.txt', (path) async {
+        await File(path).writeAsString(text);
+      });
+      Future<List> request(String route) async => await web.handle(route, {
+        'url': [path],
+      }, '', null, () => true) as List;
+      final rows = await request('/getChapterList');
+      expect(rows.map((r) => r['title']), [title, '第二章 雪']);
+      expect(await request('/refreshToc'), rows);
+      await db.editChapter(rows.last, null, '手改雪景', null);
+      await expectLater(request('/refreshToc'), throwsFormatException);
+      expect((await request('/getChapterList')).last['title'], '手改雪景');
+      expect(await File(path).readAsBytes(), utf8.encode(text));
+    }
+  });
+
+  test('文件变更后打开本地书自动按章名恢复进度与书签，已有手动编辑时保留原目录', () async {
+    final root = await Directory.systemTemp.createTemp('fr-replaced-local-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    const text = '第一章 开篇\n山中有雪😀\n第二章 落日\n夕阳西下';
+    final path = await importPrivateBook(db, root, '山川.txt', (path) async {
+      await File(path).writeAsString(text);
+    });
+    final file = File(path), book = (await db.book(path))!, chapters = await db.directory(path);
+    await db.progress(book, chapters.last, 4, DateTime.now().millisecondsSinceEpoch);
+    await db.bookmark(chapters.first, 2, '开篇', '手记');
+    final changed = DateTime.now().add(const Duration(minutes: 1));
+    await file.writeAsString('序章\n序言\n$text');
+    await file.setLastModified(changed);
+    final state = await openReader(db, 'text', path);
+    expect(state['book']['latestChapterTime'], greaterThanOrEqualTo((await file.lastModified()).millisecondsSinceEpoch));
+    expect(state['index'], 2);
+    expect(state['position'], 4);
+    expect(state['chapter']['url'], chapters.last['url']);
+    expect((await db.marks(book)).single['chapterIndex'], 1);
+    await db.editChapter(state['chapter'], null, '手改章名', '手写正文');
+    await file.setLastModified(changed.add(const Duration(minutes: 1)));
+    final edited = await openReader(db, 'text', path);
+    expect(edited['chapter']['title'], '手改章名');
+    expect(await db.localChapter(edited['chapter']), '手写正文');
+  });
+
+  test('Web 重读受管 EPUB 和 Markdown，保留逆序、书签、正文和已编辑的章名', () async {
+    final root = await Directory.systemTemp.createTemp('fr-refresh-local-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    final md = await importPrivateBook(db, root, '山川.md', (path) async {
+      await File(path).writeAsString('第一章 开篇\n山中有雪😀\n第二章 落日\n夕阳西下');
+    });
+    final source = (await db.book(md))!;
+    final epub = await exportBook(db, source, await db.directory(md), true);
+    final otherRoot = await root.createTemp('other-');
+    final other = await Library.open(otherRoot.path, 'zh_CN');
+    addTearDown(other.close);
+    final exported = await importPrivateBook(other, otherRoot, epub.name, epub.saveTo);
+    for (final (library, directory, path) in [(db, root, md), (other, otherRoot, exported)]) {
+      final web = LibraryWeb(library, directory);
+      Future<List> request(String route) async => await web.handle(route, {
+        'url': [path],
+      }, '', null, () => true) as List;
+      final book = (await library.book(path))!;
+      final original = await library.directory(path);
+      await library.reverseToc(book, 0, original.first['url'], true);
+      final rows = await request('/getChapterList');
+      expect(rows.first['title'], original.last['title']);
+      final body = await library.localChapter(rows.first);
+      await library.bookmark(rows.first, 2, '夕阳', '手记');
+      expect(await request('/refreshToc'), rows);
+      expect(await library.localChapter(rows.first), body);
+      final mark = (await library.marks(book)).single;
+      expect(mark['chapterIndex'], 0);
+      expect(mark['chapterPos'], 2);
+      await library.editChapter(rows.first, null, '手改落日', '手写正文');
+      await expectLater(request('/refreshToc'), throwsFormatException);
+      expect((await request('/getChapterList')).first['title'], '手改落日');
+      expect(await library.localChapter(rows.first), '手写正文');
+    }
+  });
+
+  test('删除书源后 Web 保留本地目录、已缓存及手改正文，刷新和读取缺失章节明确失败', () async {
+    final root = await Directory.systemTemp.createTemp('fr-deleted-source-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    const origin = 'https://removed.test', url = 'cached-book';
+    await db.importSources(false, false, [{'bookSourceUrl': origin, 'bookSourceName': '旧书源'}]);
+    final source = await db.source(false, origin);
+    await db.onlineBook({
+      'origin': origin, 'bookUrl': url, 'tocUrl': 'toc', 'name': '旧书', 'author': '甲',
+    }, [
+      for (var i = 0; i < 3; i++) {'title': '章$i', 'url': 'c$i', 'volume': false, 'vip': false, 'pay': false},
+    ], source['lastUpdateTime']);
+    final rows = await db.directory(url);
+    await db.cacheText(source, rows.first, const ChapterContent('章0\n&nbsp;&nbsp;雪'));
+    await db.editChapter(rows[1], null, '章1', '&nbsp;甲');
+    await db.removeSource(false, source);
+    await expectLater(db.source(false, origin), throwsFormatException);
+    final web = LibraryWeb(db, root);
+    Future<dynamic> request(String endpoint, [int index = 0]) =>
+        web.handle(endpoint, {'url': [url], 'index': ['$index']}, '', null, () => true);
+    final catalog = await request('/getChapterList') as List;
+    expect(catalog.map((row) => row['title']), ['章0', '章1', '章2']);
+    expect(await request('/getBookContent'), '　　雪');
+    expect(await request('/getBookContent', 1), '　　&nbsp;甲');
+    await expectLater(request('/getBookContent', 2), throwsFormatException);
+    await expectLater(request('/refreshToc'), throwsFormatException);
+    expect(await db.cachedText(rows.first), '章0\n&nbsp;&nbsp;雪');
+  });
+
+  test('Web 正文和换源字数按原版去空行、缩进各段，不删除不间断空格', () {
+    const raw = '\n　甲😀　\r\n\t\n  乙\t\n　\n\u00a0丙\u00a0\n';
+    expect(chapterParagraphs(raw, '　　'), '　　甲😀\n　　乙\n　　\u00a0丙\u00a0');
+    expect(chapterParagraphs(raw, ''), '甲😀\n乙\n\u00a0丙\u00a0');
+    expect(chapterParagraphs('  \n　\t', '　'), isEmpty);
+  });
+
+  test('阅读和搜索去空段后，简繁、书签和插图仍回到同一 UTF16 位置', () async {
+    const raw = '题\n　 㓆😀  \n\n　\t\n　 雪乙  \n';
+    const converted = '题\n　 𠗣😀  \n\n　\t\n　 雪乙  \n';
+    final mark = raw.indexOf('雪');
+    final shown = await ReadingText.fromChapter((
+      text: converted, titleOffset: 2, prefix: 2, onlineSpaces: false, effective: <int>[], anchors: [mark], conversion: [[3, 4]],
+    ), {'converter': 2, 'indent': 2});
+    expect(shown.text, '　　𠗣😀\n　　雪乙');
+    expect(shown.original(shown.text.indexOf('雪')), mark);
+    expect(shown.original(shown.text.length), raw.length);
+    expect(shown.rendered(raw.length), shown.text.length);
+    expect(shown.rendered(mark), shown.text.indexOf('雪'));
+    final image = shown.withImages([mark]);
+    expect(image.text, '　　𠗣😀\n　　\ufffc雪乙');
+    expect(image.original(image.text.indexOf('雪')), mark);
+    expect(image.rendered(mark), image.text.indexOf('雪'));
+    final hits = searchChapterMatches(row: const {'index': 1, 'url': 'c'}, title: '题', body: shown, query: '雪');
+    expect(hits[0].position, mark);
+  });
+
+  test('标题和正文先简繁后净化，插图、搜索、书签共用原始偏移，导出只转换标题', () async {
+    final root = await Directory.systemTemp.createTemp('fr-convert-');
+    addTearDown(() => root.delete(recursive: true));
+    final db = await Library.open(root.path, 'zh_CN');
+    addTearDown(db.close);
+    const style = {'converter': 2, 'indent': 2};
+    const title = '第一章 书㓆';
+    const body = '广告㓆书😀雪';
+    const raw = '$title\n$body';
+    final path = await importPrivateBook(db, root, '山海.txt', (path) async {
+      await File(path).writeAsString(raw);
+    });
+    final book = (await db.book(path))!;
+    await db.importRules('replaceRule', [
+      {'name': '去广告', 'pattern': '廣告', 'replacement': '', 'scopeContent': true,
+        'scopeTitle': false, 'isEnabled': true, 'isRegex': false},
+      {'name': '保留替换后的简体', 'pattern': '書', 'replacement': '书页', 'scopeContent': true,
+        'scopeTitle': true, 'isEnabled': true, 'isRegex': false},
+    ]);
+    db.preferences({'readingStyle': style});
+    final chapter = (await db.readingDirectory(book)).single;
+    expect(chapter['title'], '第一章 书页𠗣');
+    expect(chapter['convertedTitle'], '第一章 書𠗣');
+    expect(chapter['rawTitle'], title);
+    await db.displayTitles(book, [chapter], converter: 0);
+    expect(chapter['title'], title);
+    expect(chapter.containsKey('convertedTitle'), isFalse);
+    await db.displayTitles(book, [chapter]);
+    expect(chapter['title'], '第一章 书页𠗣');
+    expect(chapter['rawTitle'], title);
+    final start = title.length + 1;
+    final filtered = await db.filteredChapter(book, chapter, raw, anchors: [start + 3, raw.length]);
+    expect(filtered.effective, hasLength(2));
+    expect(filtered.titleOffset, start);
+    expect(filtered.anchors, [start + 1, start + '㓆书页😀雪'.length]);
+    final displayed = await ReadingText.fromChapter(filtered, style);
+    expect(displayed.text, '　　𠗣书页😀雪');
+    expect(displayed.withImages(filtered.anchors).text, '　　𠗣\ufffc书页😀雪\ufffc');
+    final hits = searchChapterMatches(row: chapter, title: chapter['title'], body: displayed, query: '雪');
+    final mark = hits[0].position;
+    expect(mark, start + '㓆书页😀'.length);
+    expect(displayed.rendered(mark), displayed.text.indexOf('雪'));
+    await db.bookmark(chapter, mark, '雪', '简繁与净化');
+    expect((await db.marks(book)).single['chapterPos'], mark);
+    final unfiltered = await db.filteredChapter(book, chapter, raw, useReplace: false);
+    expect((await ReadingText.fromChapter(unfiltered, style)).text, '　　廣告𠗣書😀雪');
+    final full = await ReadingText.fromChapter(filtered, style, reveal: true);
+    expect(full.text, '　　第一章 書𠗣\n　　𠗣书页😀雪');
+    expect(full.original(full.text.indexOf('雪')), mark);
+    final web = LibraryWeb(db, root);
+    final fields = {'url': [path], 'index': ['0']};
+    final rows = await web.handle('/getChapterList', fields, '', null, () => true) as List;
+    expect(rows.single['title'], title);
+    expect(rows.single.keys, isNot(contains('variable')));
+    expect(rows.single.keys, isNot(contains('rawTitle')));
+    expect(rows.single.keys, isNot(contains('convertedTitle')));
+    expect(await web.handle('/getBookContent', fields, '', null, () => true), '　　𠗣书页😀雪');
+    final txt = await exportBook(db, book, [chapter], false);
+    expect(await txt.readAsString(), endsWith('第一章 书页𠗣\n　　$body'));
+    final epub = await exportBook(db, book, [chapter], true);
+    final otherRoot = await root.createTemp('epub-');
+    final other = await Library.open(otherRoot.path, 'zh_CN');
+    addTearDown(other.close);
+    final url = await importPrivateBook(other, otherRoot, epub.name, epub.saveTo);
+    final exported = (await other.directory(url)).last;
+    expect(exported['title'], '第一章 书页𠗣');
+    expect(await other.localChapter(exported), contains(body));
+    expect(await db.localChapter(chapter), raw);
+  });
+
+  test('全文搜索保留简繁扩展字前后的 UTF16 位置，重排后按本章命中序号定位', () async {
+    const row = {'index': 3, 'url': 'chapter'};
+    const style = {'converter': 2, 'indent': 2};
+    final body = await ReadingText.create('标题\n😀㓆雪😀㓆', style, hidden: 3);
+    final hits = searchChapterMatches(row: row, title: '标题', body: body, query: '𠗣');
+    expect([for (var i = 0; i < hits.length; i++) hits[i].position], [5, 9]);
+    final matches = BookMatches('𠗣', hits, 1, false);
+    expect(matches.locate(body), const TextRange(start: 9, end: 10));
+    final edited = await ReadingText.create('标题\n😀㓆😀㓆', style, hidden: 3);
+    expect(matches.locate(edited), const TextRange(start: 8, end: 9));
+    expect(matches.locate(await ReadingText.create('雪', style)), isNull);
+  });
+
+  test('密集搜索按章节保存位置，稀疏摘录避免切断表情，过滤不可见章时保留结果指向', () {
+    const first = {'index': 0, 'url': 'a'}, second = {'index': 1, 'url': 'b'};
+    final hits = searchChapterMatches(row: first, title: '雪', body: ReadingText('雪😀' * 20000, [], []), query: '雪');
+    final rare = searchChapterMatches(row: second, title: '山',
+        body: ReadingText('${'林' * 256}😀${'林' * 19}雪${'林' * 19}😀', [], []), query: '雪');
+    hits.addAll(rare);
+    expect(hits.length, 20002);
+    expect(hits[0].heading, isTrue);
+    expect(hits[1].position, 0);
+    expect(hits[20000].position, 19999 * 3);
+    expect(hits[20000].ordinal, 19999);
+    final matches = BookMatches('雪', hits, 20001, false);
+    expect(matches.current.before, startsWith('😀'));
+    expect(matches.current.after, endsWith('😀'));
+    expect(matches.visibleIn([first]), isNull);
+    final selected = matches.visibleIn([second])!;
+    expect(selected.selected, 0);
+    expect(selected.current, matches.current);
+    expect(selected.hits.length, 1);
+    expect(matches.visibleIn([first, {...second, 'url': 'changed'}]), isNull);
   });
 
   testWidgets('a search offset survives reflow and reopening the Rust library with conversion disabled', (
@@ -116,6 +451,192 @@ void main() {
     expect(restored.text, body.substring('第二章\n'.length));
     expect(restored.page, restored.starts.lastIndexWhere((start) => start <= restored.text.indexOf('雪')));
     expect(restored.highlight, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('阅读界面切换简繁时按原位置重新加载正文和目录，净化结果不再二次转换', (tester) async {
+    final db = await _library(tester);
+    const title = '第一章 书㓆';
+    final raw = '$title\n${'㓆😀山\n' * 36}雪书';
+    final position = raw.indexOf('雪');
+    final path = (await tester.runAsync(() async {
+      await db.importRules('replaceRule', [
+        {'name': '替换繁体书', 'pattern': '書', 'replacement': '书页', 'scopeContent': true,
+          'scopeTitle': true, 'isEnabled': true, 'isRegex': false},
+      ]);
+      return importPrivateBook(db, Directory(db.directoryPath), '山海.txt', (path) async {
+        await File(path).writeAsString(raw);
+      });
+    }))!;
+    final changes = <int>[];
+    await tester.pumpWidget(MaterialApp(home: LibraryReader(
+      library: db, url: path, chapter: 0, position: position, recordTime: false, fontSize: 20,
+      style: const {'indent': 2, 'tocUiUseReplace': true}, dark: false, onFontSize: (_) {},
+      onStyle: (style) {
+        db.preferences({'readingStyle': style});
+        changes.add(style['converter'] ?? 0);
+      },
+    )));
+    final pages = find.byType(ReadingPages);
+    await _waitFor(tester, pages);
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder target) async {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+    for (final enable in [true, false]) {
+      await tap(pages);
+      await tap(find.byTooltip('界面'));
+      final convert = find.text('简/繁');
+      await tester.ensureVisible(convert);
+      await tester.pumpAndSettle();
+      await tap(convert);
+      await tap(find.text(enable ? '简体转繁体' : '关闭'));
+      await tester.tapAt(const Offset(20, 12));
+      final ending = enable ? '雪书页' : '雪书';
+      await _waitFor(tester, find.byWidgetPredicate((w) => w is ReadingPages && w.text.endsWith(ending)));
+      await tester.pumpAndSettle();
+      final shown = tester.widget<ReadingPages>(pages);
+      expect(shown.text, contains(enable ? '𠗣😀山' : '㓆😀山'));
+      expect(shown.page, greaterThan(0));
+      expect(shown.page, shown.starts.lastIndexWhere((at) => at <= shown.text.indexOf('雪')));
+      await _waitForProgress(tester, db, path, (0, position));
+      await tap(pages);
+      await tap(find.byTooltip('目录'));
+      await _waitFor(tester, find.text('$title(1/1)'));
+      await tester.pumpAndSettle();
+      expect(find.text(enable ? '第一章 书页𠗣' : title), findsOneWidget);
+      await tap(find.byType(BackButton));
+      if (find.byTooltip('目录').evaluate().isNotEmpty) await tap(pages);
+    }
+    expect(changes, [2, 0]);
+    expect(await tester.runAsync(() async => db.localChapter((await db.directory(path)).single)), raw);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('阅读菜单编辑书源改地址后保留当前章节和原缓存，撤下旧书源入口', (tester) async {
+    final db = await _library(tester);
+    const origin = 'https://old.invalid', moved = 'https://new.invalid', url = 'read-on-edit';
+    final row = (await tester.runAsync(() async {
+      await db.importSources(false, false, [{'bookSourceUrl': origin, 'bookSourceName': '原书源'}]);
+      final source = await db.source(false, origin);
+      await db.onlineBook({
+        'origin': origin, 'bookUrl': url, 'tocUrl': 'toc', 'name': '缓存书', 'author': '甲',
+      }, [
+        {'title': '第一章', 'url': 'c', 'volume': false, 'vip': false, 'pay': false},
+      ], source['lastUpdateTime']);
+      final row = (await db.directory(url)).single;
+      await db.cacheText(source, row, const ChapterContent('离线正文'));
+      return row;
+    }))!;
+    await tester.pumpWidget(MaterialApp(home: LibraryReader(
+      library: db, url: url, recordTime: false, fontSize: 20, style: const {'preDownloadNum': 0},
+      dark: false, onFontSize: (_) {}, onStyle: (_) {},
+    )));
+    final pages = find.byType(ReadingPages);
+    await _waitFor(tester, pages);
+    await tester.pumpAndSettle();
+    await tester.tap(pages);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('原书源'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑书源'));
+    final address = find.byKey(const ValueKey((0, 'bookSourceUrl')));
+    await _waitFor(tester, address);
+    await tester.pumpAndSettle();
+    await tester.enterText(address, moved);
+    await tester.tap(find.byTooltip('保存'));
+    await _waitFor(tester, find.byTooltip('章节操作'));
+    await tester.pumpAndSettle();
+    await _waitFor(tester, find.descendant(of: find.byType(AppBar), matching: find.text('书源')));
+    await tester.pumpAndSettle();
+    expect(find.text('原书源'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(tester.widget<ReadingPages>(pages).text, contains('离线正文'));
+    expect(await tester.runAsync(() => db.cachedText(row)), '离线正文');
+    expect((await tester.runAsync(() => db.book(url)))!['origin'], origin);
+    expect(await tester.runAsync(() => db.findSource(false, origin)), isNull);
+    expect((await tester.runAsync(() => db.source(false, moved)))!['bookSourceName'], '原书源');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('旧缓存阅读和编辑器隐藏空格实体，跨页搜索和原有书签跳转仍使用旧位置', (tester) async {
+    final db = await _library(tester);
+    const url = 'cached-reader';
+    const origin = 'https://cached.test';
+    const style = {'converter': 2, 'indent': 2, 'preDownloadNum': 0};
+    db.preferences({'readingStyle': style});
+    final line = "${'&nbsp;' * 8}㓆😀山\n\n&nbsp;\n";
+    final raw = '第一章 书\n${line * 36}&#160;雪😀\n\n&nbsp;\n&amp;nbsp;&amp;nbsp;书';
+    final mark = raw.indexOf('㓆');
+    final row = (await tester.runAsync(() async {
+      await db.importSources(false, false, [{'bookSourceUrl': origin, 'bookSourceName': '旧书源'}]);
+      final source = await db.source(false, origin);
+      await db.onlineBook({
+        'origin': origin, 'bookUrl': url, 'tocUrl': 'toc', 'name': '旧书', 'author': '甲',
+      }, [
+        {'title': '第一章 书', 'url': 'c', 'volume': false, 'vip': false, 'pay': false},
+      ], source['lastUpdateTime']);
+      final row = (await db.directory(url)).single;
+      await db.cacheText(source, row, ChapterContent(raw));
+      await db.bookmark(row, mark, '㓆😀山', '历史书签');
+      return row;
+    }))!;
+    await tester.pumpWidget(MaterialApp(home: LibraryReader(
+      library: db, url: url, recordTime: false, fontSize: 20, style: style,
+      dark: false, onFontSize: (_) {}, onStyle: (_) {},
+    )));
+    final pages = find.byType(ReadingPages);
+    await _waitFor(tester, pages);
+    await tester.pumpAndSettle();
+    final display = '${'　　𠗣😀山\n' * 36}　　雪😀\n　　書';
+    expect(tester.widget<ReadingPages>(pages).text, display);
+    await tester.tap(pages);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('章节操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑内容'));
+    await _waitFor(tester, find.byType(TextField));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, display);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(await tester.runAsync(() => db.chapterEdit(row)), isNull);
+    expect(await tester.runAsync(() => db.cachedText(row)), raw);
+    await tester.tap(find.byTooltip('搜索正文与离线管理'));
+    await _waitFor(tester, find.byType(TextField));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '雪');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await _waitFor(tester, find.text('找到 1 处'));
+    final match = find.byWidgetPredicate((w) => w is ListTile && w.onTap != null && w.subtitle != null);
+    await _waitFor(tester, match);
+    await tester.tap(match.first);
+    await _waitFor(tester, find.byTooltip('关闭搜索'));
+    await tester.pumpAndSettle();
+    final hit = tester.widget<ReadingPages>(pages);
+    expect(hit.highlight!.textInside(hit.text), '雪');
+    expect(hit.page, greaterThan(0));
+    expect(hit.highlight!.start, display.indexOf('雪'));
+    await _waitForProgress(tester, db, url, (0, raw.indexOf('雪')));
+    await tester.tap(find.byTooltip('关闭搜索'));
+    await tester.pumpAndSettle();
+    await tester.tap(pages);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('目录'));
+    await _waitFor(tester, find.text('书签'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('书签'));
+    await _waitFor(tester, find.text('历史书签'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('历史书签'));
+    await _waitForProgress(tester, db, url, (0, mark));
+    await _waitFor(tester, pages);
+    await tester.pumpAndSettle();
+    final restored = tester.widget<ReadingPages>(pages);
+    expect(restored.page, 0);
+    expect(restored.text, display);
+    expect(await tester.runAsync(() => db.cachedText(row)), raw);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -250,9 +771,13 @@ void main() {
     await tester.tap(find.byTooltip('更多选项'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('反转目录'));
-    await _waitFor(tester, find.textContaining('(2/2)'));
+    await _waitFor(tester, find.descendant(
+      of: find.ancestor(of: find.text('第二章'), matching: find.byType(InkWell)),
+      matching: find.byIcon(Icons.check),
+    ));
     await tester.pumpAndSettle();
     await _waitForProgress(tester, db, url, (1, 0));
+    expect(find.text('第一章(1/2)'), findsOneWidget);
     await tester.tap(find.text('书签'));
     await _waitFor(tester, find.text('雪落山中'));
     await tester.pumpAndSettle();
@@ -271,6 +796,9 @@ void main() {
   testWidgets('a cached manga restores its image, slider and page bookmarks after deleting the source', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
     final db = await _library(tester);
     const origin = 'https://example.org';
     const url = '$origin/book';
@@ -304,7 +832,7 @@ void main() {
         home: LibraryManga(
           library: db,
           url: url,
-          flags: 16 | 128,
+          flags: 16 | 128 | 512,
           settings: const {},
           save: (_, _) {},
           onFlags: (_) {},
@@ -314,14 +842,57 @@ void main() {
     final pages = find.byType(MangaPages);
     await _waitFor(tester, pages);
     final view = tester.widget<MangaPages>(pages);
+    expect(view.rows.length, 2);
     expect(view.rows[view.rows.indexOf(view.state['current'])]['last'], isTrue);
     await _waitFor(tester, find.byWidgetPredicate((widget) => widget is RawImage && widget.image != null));
+    await tester.longPressAt(const Offset(160, 120));
+    await _waitFor(tester, find.text('2 / 2'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip('上一张'));
+    await tester.pump();
+    expect(find.text('1 / 2'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(pages);
     await tester.pump();
-    await tester.tap(find.byTooltip('添加书签'));
-    await _waitFor(tester, find.text('书签已保存'));
+    await tester.pump(const Duration(milliseconds: 220));
+    Future<void> openOptions() async {
+      await tester.tap(find.byTooltip('更多选项'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    for (final size in [4, 2]) {
+      await openOptions();
+      final toggle = find.ancestor(
+        of: find.text('隐藏漫画列表标题'), matching: find.byType(PopupMenuItem<int>),
+      );
+      await tester.ensureVisible(toggle);
+      await tester.pump();
+      await tester.tap(toggle);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final changed = tester.widget<MangaPages>(pages);
+      expect(changed.rows.length, size);
+      expect(changed.state['current'], view.state['current']);
+      expect(changed.rows[changed.rows.indexOf(changed.state['current'])]['last'], isTrue);
+    }
+    await openOptions();
+    expect(find.text('查看原图'), findsNothing);
+    expect(find.text('添加书签'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.pump(const Duration(seconds: 5));
+    await tester.tap(find.byTooltip('目录'));
+    await _waitFor(tester, find.text('书签'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('书签'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip('添加书签'));
+    await _waitFor(tester, find.text('第 2 页'));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     final slider = tester.widget<Slider>(find.byType(Slider));
     expect(slider.value, 1);
@@ -359,7 +930,7 @@ void main() {
       home: Scaffold(body: ReadingPages(
         text: text, starts: starts, page: 2, mode: 0, style: style, paper: Colors.white,
         illustration: (index) => figures.containsKey(index) ? const SizedBox(height: 35, child: Icon(Icons.image)) : null,
-        mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+        onSelection: (_, _, _) {}, onPage: (_) {}, onTap: (_) {},
       )),
     ));
     expect(tester.getTopLeft(find.byType(SelectableText)).dy, 35);
@@ -378,7 +949,7 @@ void main() {
         text: '山路雪后', starts: const [0, 2], page: 0, mode: 0, style: const TextStyle(fontSize: 20),
         paper: Colors.white, align: TextAlign.justify, columnWidth: 100,
         illustration: (index) => hasImage && index == 1 ? const SizedBox.square(dimension: 40) : null,
-        mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+        onSelection: (_, _, _) {}, onPage: (_) {}, onTap: (_) {},
       ))));
       final line = tester.widget<Text>(find.text('山路')).textSpan!;
       expect(line.style!.letterSpacing ?? 0, hasImage ? 0 : 60);
@@ -399,7 +970,7 @@ void main() {
       highlight: const TextRange(start: 5, end: 6),
       style: const TextStyle(fontSize: 20), paper: Colors.white,
       inlineAt: (index) => Icon(Icons.image, key: ValueKey(index)),
-      mark: (_, _) {}, lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+      onSelection: (_, _, _) {}, onPage: (_) {}, onTap: (_) {},
     ))));
     for (final index in [3, 4, 6]) {
       expect(tester.getSize(find.byKey(ValueKey(index))), const Size.square(20));
@@ -458,7 +1029,10 @@ void main() {
         body: ReadingPages(
           text: '甲😀乙丙', starts: starts, columns: columns, gap: 24, page: index,
           mode: 3, style: const TextStyle(fontSize: 20), paper: Colors.white,
-          mark: (at, word) => marks.add((at, word)), lookup: (_) {}, onPage: (_) {}, onTap: (_) {},
+          onSelection: (action, at, word) {
+            expect(action, ReaderSelection.bookmark);
+            marks.add((at, word));
+          }, onPage: (_) {}, onTap: (_) {},
         ),
       ),
     );
@@ -471,8 +1045,8 @@ void main() {
     await tester.pumpAndSettle();
     final range = tester.widget<SelectionListener>(find.byType(SelectionListener)).selectionNotifier.selection.range;
     expect((range?.startOffset, range?.endOffset), (0, 4));
-    final toolbar = tester.widget<AdaptiveTextSelectionToolbar>(find.byType(AdaptiveTextSelectionToolbar));
-    toolbar.buttonItems!.singleWhere((item) => item.label == '添加书签').onPressed!();
+    await tester.tap(find.text('书签'));
+    await tester.pumpAndSettle();
     expect(marks, [(0, '甲😀乙')]);
     await tester.pumpWidget(page(1));
     await tester.pump(const Duration(milliseconds: 160));
@@ -497,8 +1071,7 @@ void main() {
             mode: mode,
             style: const TextStyle(fontSize: 20, color: Colors.black),
             paper: Colors.white,
-            lookup: (_) {},
-            mark: (_, _) {},
+            onSelection: (_, _, _) {},
             onTap: taps.add,
             onPage: pages.add,
           ),
@@ -533,7 +1106,7 @@ void main() {
       body: SizedBox(width: 320, height: 360, child: ReadingPages(
         text: '甲乙丙', starts: const [0, 1, 2], page: page, mode: 4, noAnimScrollPage: skip, optimizeRender: true,
         style: const TextStyle(fontSize: 20, height: 1.5), paper: Colors.white,
-        onTap: (_) {}, onPage: (_) {}, lookup: (_) {}, mark: (_, _) {},
+        onTap: (_) {}, onPage: (_) {}, onSelection: (_, _, _) {},
       )),
     )));
     double pixels() => tester.widget<PageView>(find.byType(PageView)).controller!.offset;
@@ -591,7 +1164,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReadingPages(
       text: '甲乙\n丙丁\n下一页', starts: const [0, 6], page: 0, mode: 0, columnWidth: 800,
       style: const TextStyle(fontSize: 20, height: 1.2), paper: Colors.white,
-      mark: (_, _) {}, lookup: (_) {}, onPage: turns.add, onTap: taps.add,
+      onSelection: (_, _, _) {}, onPage: turns.add, onTap: taps.add,
     ))));
     await tester.tapAt(const Offset(12, 10));
     await tester.pumpAndSettle();
@@ -607,29 +1180,47 @@ void main() {
     const text = '甲😀\n　　乙';
     final marks = <(int, String)>[];
     String? copied;
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReadingPages(
       text: text, starts: const [0], page: 0, mode: 0, columnWidth: 200,
       style: const TextStyle(fontSize: 20, height: 1.2), spacing: 5, paper: Colors.white,
-      mark: (at, word) => marks.add((at, word)), lookup: (_) {}, onPage: (_) {}, onTap: (_) => fail('长按时触发了菜单'),
+      onSelection: (action, at, word) {
+        if (action == ReaderSelection.copy) {
+          copied = word;
+        } else {
+          expect(action, ReaderSelection.bookmark);
+          marks.add((at, word));
+        }
+      }, onPage: (_) {}, onTap: (_) => fail('长按时触发了菜单'),
     ))));
     await tester.longPressAt(tester.getTopLeft(find.text('甲😀\n')) + const Offset(6, 10));
     await tester.pumpAndSettle();
     final region = tester.state<SelectionAreaState>(find.byType(SelectionArea)).selectableRegion;
     region.selectAll(SelectionChangedCause.toolbar);
     await tester.pumpAndSettle();
-    final toolbar = tester.widget<AdaptiveTextSelectionToolbar>(find.byType(AdaptiveTextSelectionToolbar));
-    toolbar.buttonItems!.singleWhere((item) => item.label == '添加书签').onPressed!();
+    final grips = find.byWidgetPredicate((widget) => widget is CustomPaint && widget.painter is ReaderCursorPainter);
+    expect(grips, findsNWidgets(2));
+    expect(tester.getSize(grips.first), const Size.square(24));
+    final selectedStyle = DefaultSelectionStyle.of(tester.element(find.text('甲😀\n')));
+    expect(selectedStyle.selectionColor, const Color(0x63858585));
+    for (final label in ['替换', '复制', '书签', '朗读', '字典']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('全文搜索'), findsNothing);
+    await tester.tap(find.byTooltip('更多菜单'));
+    await tester.pumpAndSettle();
+    for (final label in ['全文搜索', '浏览器', '分享']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('书签'));
+    await tester.pumpAndSettle();
     expect(marks, [(0, text)]);
+    await tester.longPressAt(tester.getTopLeft(find.text('甲😀\n')) + const Offset(6, 10));
+    await tester.pumpAndSettle();
     region.selectAll(SelectionChangedCause.toolbar);
     await tester.pumpAndSettle();
-    final copy = tester.widget<AdaptiveTextSelectionToolbar>(find.byType(AdaptiveTextSelectionToolbar));
-    copy.buttonItems!.singleWhere((item) => item.type == ContextMenuButtonType.copy).onPressed!();
+    await tester.tap(find.text('复制'));
     await tester.pumpAndSettle();
     expect(copied, text);
   });
@@ -645,6 +1236,52 @@ void main() {
     expect(first.children!.first.toPlainText(), '　　');
     expect(first.children!.first.style!.height, style.height);
     expect(first.toPlainText(), '　　清晨，山里的邮差');
+  });
+
+  testWidgets('自定义中文分行回避行首句号和行末书名号，压缩成对标点，连续标点回溯', (_) async {
+    const style = TextStyle(fontSize: 10, height: 1);
+    List<PositionedLine> lines(String text, double width) => readingLines(
+      text, style, TextDirection.ltr, TextScaler.noScaling, width, fontHeight: 1,
+      spacing: 0, extra: 0, heading: false, justify: true, continues: false, useZhLayout: true,
+    );
+    List<String> rows(String text, int columns) =>
+        lines(text, columns * 10.0).map((line) => line.span.toPlainText()).toList();
+    expect(rows('甲乙。', 2), ['甲', '乙。']);
+    expect(rows('甲《乙', 2), ['甲', '《乙']);
+    expect(rows('《乙》', 2), ['《乙》']);
+    expect(rows('甲！》', 2), ['甲！》']);
+    expect(lines('甲！》', 20).single.span.style!.letterSpacing, lessThan(0));
+    expect(rows('甲乙丙！！》', 4), ['甲乙', '丙！！》']);
+    expect(rows('　　清晨，渡口', 4), ['　　清', '晨，渡口']);
+    expect(rows('甲乙。😀', 2), ['甲', '乙。', '😀']);
+  });
+
+  testWidgets('自定义分行共用绘制、分页和插图断点，换行、空段、组合字与表情保留原文位置', (_) async {
+    const text = '甲乙。😀\r\n\n　　清晨，渡口\r乙e\u0301👨‍👩‍👧‍👦《春》';
+    const style = TextStyle(fontSize: 10, height: 1);
+    const scale = TextScaler.noScaling;
+    const direction = TextDirection.ltr;
+    const size = Size(20, 10);
+    final offsets = pageOffsets(text, size, style, scale, direction, useZhLayout: true);
+    final rows = readingLines(text, style, direction, scale, size.width, fontHeight: 1, spacing: 0,
+        extra: 0, heading: false, justify: true, continues: false, useZhLayout: true);
+    final pieces = rows.map((line) => line.span.toPlainText()).toList();
+    expect(pieces.join(), text);
+    expect(pieces.length, offsets.length);
+    final boundaries = {0};
+    var length = 0;
+    for (final cluster in text.characters) {
+      length += cluster.length;
+      boundaries.add(length);
+    }
+    for (final (i, offset) in offsets.indexed) {
+      expect(boundaries, contains(offset));
+      expect(text.substring(offset, i + 1 < offsets.length ? offsets[i + 1] : text.length), pieces[i]);
+    }
+    final figures = <int, (int, double)>{};
+    expect(illustratedPages('甲乙。😀', size, style, scale, direction, {3: [0]}, (_) => 10,
+        figures: figures, single: true, useZhLayout: true), [0, 1, 3, 3]);
+    expect(figures, {2: (0, 10.0)});
   });
 
   testWidgets('paragraph spacing increases page count without changing highlight offsets', (_) async {
@@ -663,6 +1300,20 @@ void main() {
     expect(pages(0), [0]);
     expect(pages(15).length, greaterThan(1));
     expect(readingSettings({'paragraphSpacing': 21}), isNot(contains('paragraphSpacing')));
+  });
+
+  testWidgets('长 UMD 分页保留每个短段落、空行与跨页 UTF-16 位置', (_) async {
+    const style = TextStyle(fontSize: 22, height: 1.4);
+    final text = '${'　　行\n' * 8191}　　甲😀乙';
+    final lines = measureReadingLines(text, style, TextDirection.ltr, TextScaler.noScaling, 285);
+    expect(lines.map((line) => line.start), List.generate(8192, (i) => 4 * i));
+    final pages = pageOffsets(text, const Size(285, 540), style, TextScaler.noScaling, TextDirection.ltr, spacing: 8);
+    expect(pages, List.generate(745, (i) => i * 44));
+    expect(text.substring(pages.last), endsWith('　　甲😀乙'));
+    for (final direction in TextDirection.values) {
+      final rows = measureReadingLines('甲😀\r\n\n乙\u2029　 \n丙', style, direction, TextScaler.noScaling, 285);
+      expect(rows.map((line) => line.start), [0, 5, 6, 8, 11]);
+    }
   });
 
   testWidgets('reflow preserves full text and surrogate pairs', (_) async {

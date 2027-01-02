@@ -2,11 +2,48 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app/chapter_editor.dart';
 import 'package:funread_app/reading_settings.dart';
 
 void main() {
+  testWidgets('编辑标题时显示原名，工具栏和拷贝使用净化后的名称，保存不覆写未改动正文', (tester) async {
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final saved = <(String, String?)>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      TextButton(onPressed: () => showDialog<bool>(context: context, builder: (_) => Dialog(child: ChapterEditorPanel(
+        title: '书', displayTitle: '書', formatTitle: (value) async => value.replaceAll('书', '書'),
+        body: ReadingText('　　山海', [], [[0, 2]]), offset: 0, edited: false, saveOnExit: true,
+        reset: () async => throw StateError('unexpected reset'),
+        save: (name, body) async => saved.add((name, body)),
+      ))), child: const Text('打开')),
+    ))));
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('書'));
+    await tester.pumpAndSettle();
+    expect(find.text('书'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '新书');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(find.text('新書'), findsOneWidget);
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('拷贝所有'));
+    await tester.pumpAndSettle();
+    expect(copied, '新書\n　　山海');
+    await tester.tap(find.byTooltip('保存'));
+    await tester.pumpAndSettle();
+    expect(saved.single, ('新书', null));
+  });
+
   testWidgets('编辑内容返回时只保存有改动的正文，预览返回不写入', (tester) async {
     final writes = <String?>[];
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>

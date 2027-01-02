@@ -9,6 +9,83 @@ import 'api.dart';
 
 typedef MangaImage = Future<Uint8List?> Function(int id, int token);
 
+// Only one speculative request runs at a time. A visible page may take it over.
+class MangaPreloader {
+  MangaPreloader(this.load, this.cancel, this.maxBytes);
+
+  final MangaImage load;
+  final ValueChanged<int> cancel;
+  final int maxBytes;
+  final _ready = <int, Uint8List>{};
+  final _shown = <int>{};
+  Set<int> _queue = {};
+  int _bytes = 0;
+  int? _id;
+  Future<Uint8List?>? _pending;
+
+  void plan(Iterable<int> pages) {
+    final ids = pages.toSet();
+    _shown.retainAll(ids);
+    _ready.removeWhere((id, bytes) {
+      if (ids.contains(id)) return false;
+      _bytes -= bytes.length;
+      return true;
+    });
+    final id = _id;
+    if (id != null && !ids.contains(id)) {
+      _pending = null;
+      _id = null;
+      cancel(-id);
+    }
+    _queue = ids..removeAll(_shown)..removeAll(_ready.keys);
+    _queue.remove(_id);
+    _next();
+  }
+
+  Future<Uint8List?>? take(int id, ValueChanged<int> adopt) {
+    _shown.add(id);
+    _queue.remove(id);
+    final data = _ready.remove(id);
+    if (data != null) {
+      _bytes -= data.length;
+      _next();
+      return Future.value(data);
+    }
+    if (_id != id) return null;
+    final result = _pending;
+    _pending = null;
+    _id = null;
+    adopt(-id);
+    _next();
+    return result;
+  }
+
+  Future<void> _next() async {
+    if (_pending != null || _queue.isEmpty || _bytes >= maxBytes) return;
+    final id = _id = _queue.first;
+    _queue.remove(id);
+    final request = _pending = load(id, -id);
+    try {
+      final data = await request;
+      if (_pending != request || data == null) return;
+      if (data.length > maxBytes - _bytes) {
+        _queue.clear();
+      } else {
+        _ready[id] = data;
+        _bytes += data.length;
+      }
+    } catch (_) {
+      // The foreground request retains the normal retry and error UI.
+    } finally {
+      if (_pending == request) {
+        _pending = null;
+        _id = null;
+        _next();
+      }
+    }
+  }
+}
+
 // Only the visible slivers need rows, even when a chapter has thousands of images.
 class MangaRows {
   MangaRows(this.chapters);
@@ -59,11 +136,12 @@ class MangaRows {
 
 class MangaPages extends StatefulWidget {
   const MangaPages({super.key, required this.rows, required this.state, required this.load,
-    required this.cancel, required this.onCenter, required this.onMenu, required this.onMore});
+    required this.cancel, required this.onCenter, required this.onMenu, required this.onMore, this.onRetry, this.onImage});
 
   final MangaImage load;
   final ValueChanged<int> cancel;
   final void Function(int id, int jump) onCenter;
+  final ValueChanged<int>? onRetry, onImage;
   final VoidCallback onMenu, onMore;
 
   final MangaRows rows;
@@ -236,11 +314,15 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
           ? SizedBox(width: size.width, height: row['volume'] ? size.height : 96,
               child: Center(child: Text(row['message'], style: const TextStyle(
                 fontSize: 14, color: Colors.white, fontWeight: FontWeight.bold))))
-          : _PageImage(
-              key: ValueKey(id), tones: _tones,
-              id: id, size: size, horizontal: horizontal, last: row['last'],
-              downloads: _downloads, nextToken: () => ++_token, load: widget.load, cancel: widget.cancel,
-              matrix: _matrix,
+          : GestureDetector(
+              onLongPress: widget.onImage == null ? null : () => widget.onImage!(id),
+              child: _PageImage(
+                key: ValueKey(id), tones: _tones,
+                id: id, size: size, horizontal: horizontal, last: row['last'],
+                downloads: _downloads, nextToken: () => ++_token, load: widget.load, cancel: widget.cancel,
+                onRetry: widget.onRetry,
+                matrix: _matrix,
+              ),
             ),
     );
   }
@@ -324,11 +406,12 @@ class MangaPagesState extends State<MangaPages> with SingleTickerProviderStateMi
 class _PageImage extends StatefulWidget {
   const _PageImage({super.key, required this.id, required this.size, required this.horizontal,
     required this.last, required this.tones, required this.matrix, required this.downloads, required this.nextToken,
-    required this.load, required this.cancel});
+    required this.load, required this.cancel, this.onRetry});
 
   final MangaImage load;
   final ValueChanged<int> cancel;
 
+  final ValueChanged<int>? onRetry;
   final int id;
   final Size size;
   final bool horizontal, last;
@@ -376,6 +459,7 @@ class _PageImageState extends State<_PageImage> {
 
   Widget _placeholder(bool failed) => SizedBox.fromSize(size: widget.size, child: Center(
     child: failed ? TextButton(onPressed: () {
+      widget.onRetry?.call(widget.id);
       setState(() { _bytes = null; _failed = false; _percent = 0; });
       _load();
     }, child: const Text('重新加载', style: TextStyle(color: Colors.white, fontSize: 18)))

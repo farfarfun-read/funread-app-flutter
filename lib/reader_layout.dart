@@ -189,16 +189,19 @@ Widget readingTipControls(Map config, Widget Function(int) edge, ValueChanged<in
     };
     return InkWell(
       onTap: () => choose(field, slot),
-      child: Padding(padding: const EdgeInsets.all(6), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text(config['labels'][label]),
+      child: Padding(padding: const EdgeInsets.fromLTRB(6, 6, 6, 8), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Text(config['labels'][label], style: readingControlText),
         const SizedBox(width: 12),
-        Flexible(child: Text(title, textAlign: TextAlign.end)),
+        Flexible(child: Text(title, textAlign: TextAlign.end, style: readingControlText)),
       ])),
     );
   }
   final accent = Color(config['accent']);
   final labels = config['labels'];
-  Widget heading(String key) => Text(labels[key], style: TextStyle(fontSize: 18, height: 1.4, color: accent));
+  Widget heading(String key) => Padding(
+    padding: const EdgeInsets.only(bottom: 1),
+    child: Text(labels[key], style: TextStyle(fontSize: 18, height: 26 / 18, letterSpacing: 0, color: accent)),
+  );
   void mode(int? value) {
     if (value != null && value != config['mode']) change(value);
   }
@@ -209,8 +212,10 @@ Widget readingTipControls(Map config, Widget Function(int) edge, ValueChanged<in
       child: Wrap(children: [
         for (final (index, key) in const ['start', 'center', 'hide'].indexed)
           InkWell(onTap: () => mode(index), child: MergeSemantics(child: Row(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox.square(dimension: 32, child: Radio<int>(value: index, activeColor: accent)),
-            Padding(padding: const EdgeInsets.all(3), child: Text(labels[key])),
+            SizedBox.square(dimension: 32, child: Transform.scale(
+              scale: 20 / 18, child: Radio<int>(value: index, activeColor: accent),
+            )),
+            Padding(padding: const EdgeInsets.all(3), child: Text(labels[key], style: readingControlText)),
           ]))),
       ]),
     ),
@@ -228,22 +233,33 @@ Widget readingTipControls(Map config, Widget Function(int) edge, ValueChanged<in
 }
 Widget readingPaddingHeading(Map config, String key, ValueChanged<bool> change) {
   final labels = config['labels'];
+  final header = key == 'header';
   return Padding(
-    padding: EdgeInsets.only(top: key == 'header' ? 0 : 10, bottom: 10),
+    padding: EdgeInsets.only(bottom: header ? 10 : 0),
     child: Row(children: [
-      Expanded(child: Text(labels[key], style: TextStyle(fontSize: 18, color: Color(config['accent'])))),
+      // The body and footer titles include their own vertical padding.
+      // The header's checkbox determines the row height.
+      Expanded(child: Padding(
+        padding: header ? EdgeInsets.zero : const EdgeInsets.only(top: 10, bottom: 11),
+        child: Text(labels[key], style: TextStyle(
+          fontSize: 18, height: (header ? 24 : 26) / 18, letterSpacing: 0, color: Color(config['accent']),
+        )),
+      )),
       if (key != 'body') ...[
-        Text(labels['line'], style: TextStyle(color: Color(config['secondary']))),
-        SizedBox.square(dimension: 32, child: Checkbox(
-          shape: const CircleBorder(),
-          activeColor: Color(config['menu'] ?? config['background']),
-          checkColor: Color(config['accent']),
-          side: BorderSide(color: Color(config['stroke'] ?? config['secondary'])),
-          semanticLabel: '${labels[key]} ${labels['line']}',
-          value: config[key],
-          onChanged: (value) {
-            if (value != null) change(value);
-          },
+        Text(labels['line'], style: readingControlText.copyWith(color: Color(config['secondary']))),
+        SizedBox.square(dimension: 32, child: Transform.scale(
+          scale: 20 / 18,
+          child: Checkbox(
+            shape: const CircleBorder(),
+            fillColor: WidgetStatePropertyAll(Color(config['menu'] ?? config['background'])),
+            checkColor: Color(config['accent']),
+            side: BorderSide(color: Color(config['stroke'] ?? config['secondary']), width: 2.7),
+            semanticLabel: '${labels[key]} ${labels['line']}',
+            value: config[key],
+            onChanged: (value) {
+              if (value != null) change(value);
+            },
+          ),
         )),
       ],
     ]),

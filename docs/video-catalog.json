@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "title": "花开",
+      "url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+      "description": "MDN 提供的花朵短片，可用来试播、拖动进度和检查缓存。"
+    },
+    {
+      "title": "Sintel 预告片",
+      "url": "https://media.w3.org/2010/05/sintel/trailer.mp4",
+      "description": "Blender 基金会开源动画短片《Sintel》的预告片，由 W3C 提供播放地址。"
+    }
+  ]
+}

@@ -73,6 +73,12 @@ const defaultPapers = [
   {'name': '夜间', 'background': 0xff171a21, 'color': 0xffbec5d0},
 ];
 
+double? readerScreenBrightness(Map style, bool dark) {
+  if (style['brightnessAuto'] != false || style['showBrightnessView'] == false) return null;
+  final int value = style[dark ? 'nightBrightness' : 'brightness'] ?? 100;
+  return value.clamp(1, 255) / 255;
+}
+
 const readerDirections = <String, List<DeviceOrientation>>{
   '0': [],
   '1': [DeviceOrientation.portraitUp],
@@ -81,6 +87,7 @@ const readerDirections = <String, List<DeviceOrientation>>{
   '4': [DeviceOrientation.portraitDown],
 };
 const screenTimeouts = {'0': '默认', '60': '1分钟', '300': '5分钟', '600': '10分钟', '-1': '常亮'};
+const _doublePageModes = {'0': '全局单页', '1': '全局双页', '2': '横屏双页', '3': '平板/横屏双页'};
 const androidAnimations = [5, 2, 3, 4, 0];
 List<String> animationNames(BuildContext context) => [
   context.label('page_anim_cover', '覆盖'), context.label('page_anim_slide', '滑动'),
@@ -185,6 +192,7 @@ Map readingSettings(Map data) {
       'animation': (0, 5),
       'inkAnimation': (0, 5),
       'pageTouchSlop': (0, 9999),
+      'contentSelectSpeakMod': (0, 1),
       'preDownloadNum': (0, 9999),
       'seconds': (1, 300),
       'ttsSpeechRate': (0, 45),
@@ -209,7 +217,7 @@ Map readingSettings(Map data) {
       if (data[key] is String) key: pageKeyCodes(data[key]).join(','),
     if (readerDirections.containsKey(data['screenOrientation'])) 'screenOrientation': data['screenOrientation'],
     if (screenTimeouts.containsKey(data['keepLight'])) 'keepLight': data['keepLight'],
-    if (const ['0', '1', '2', '3'].contains(data['doubleHorizontalPage']))
+    if (_doublePageModes.containsKey(data['doubleHorizontalPage']))
       'doubleHorizontalPage': data['doubleHorizontalPage'],
     if (['page', 'chapter'].contains(data['progressBarBehavior']))
       'progressBarBehavior': data['progressBarBehavior'],
@@ -218,9 +226,9 @@ Map readingSettings(Map data) {
       'readBodyToLh', 'paddingDisplayCutouts', 'selectText', 'tocUiUseReplace', 'tocCountWords',
       'volume', 'volumeKeyPageOnPlay', 'keyPageOnLongPress', 'mouseWheelPage', 'readUrlInBrowser', 'autoChangeSource',
       'disableReturnKey', 'showReadTitleAddition', 'readBarStyleFollowPage',
-      'noAnimScrollPage', 'previewImageByClick', 'optimizeRender',
+      'noAnimScrollPage', 'previewImageByClick', 'optimizeRender', 'expandTextMenu', 'useZhLayout',
       'showHeaderLine', 'showFooterLine', 'justify', 'bottomJustify', 'underline', 'share', 'shareLayout',
-      'ttsFollowSys', 'readAloudByPage',
+      'ttsFollowSys', 'readAloudByPage', 'mediaButtonPerNext', 'streamReadAloudAudio', 'systemMediaControlCompatibilityChange',
     ])
       if (data[key] is bool) key: data[key],
     if (taps is List && taps.length == 9 && taps.contains(0) && taps.every((n) => n is int && n >= -1 && n != 14 && n < tapLabels.length - 1))
@@ -276,26 +284,85 @@ int paperSlot(List styles, int index) {
   return slot;
 }
 
+// ContentProcessor trims only ASCII controls, spaces and the ideographic space
+// at this stage. Dart's trim() would also strip non-breaking spaces.
+String chapterParagraphs(String text, String indent, {List<List<int>>? trimmed, List<List<int>>? indents}) {
+  bool space(int unit) => unit <= 0x20 || unit == 0x3000;
+  final result = StringBuffer();
+  var input = 0, compact = 0, removed = 0;
+  while (input < text.length) {
+    final newline = text.indexOf('\n', input);
+    final limit = newline < 0 ? text.length : newline;
+    var start = input, end = limit;
+    while (start < end && space(text.codeUnitAt(start))) {
+      start++;
+    }
+    while (end > start && space(text.codeUnitAt(end - 1))) {
+      end--;
+    }
+    if (start < end) {
+      if (result.isNotEmpty) {
+        result.write('\n');
+        compact++;
+      }
+      // Track removed whitespace separately from inserted indentation. Images
+      // and bookmarks use the input position, the editor tracks only inserts.
+      if (start - compact != removed) {
+        trimmed?.add([start, compact]);
+        removed = start - compact;
+      }
+      if (indent.isNotEmpty) {
+        result.write(indent);
+        indents?.add([compact, result.length]);
+      }
+      result.write(text.substring(start, end));
+      compact += end - start;
+    }
+    input = limit + 1;
+  }
+  if (text.length - compact != removed) trimmed?.add([text.length, compact]);
+  return result.toString();
+}
+
 class ReadingText {
-  ReadingText(this.text, this.conversion, this.indents, {this.hidden = 0, this.images = const []});
+  ReadingText(this.text, this.conversion, this.indents, {
+    this.hidden = 0, this.spaces = const [], this.trimmed = const [], this.images = const [],
+  });
   final String text;
   final List conversion, indents;
-  final List<List<int>> images;
+  final List<List<int>> spaces, trimmed, images;
   final int hidden;
   static Future<ReadingText> create(String text, Map style, {int hidden = 0}) async {
     text = text.substring(hidden);
     final int mode = style['converter'] ?? 0, indent = style['indent'] ?? 0;
     if (mode == 0 && indent == 0) return ReadingText(text, [], [], hidden: hidden);
-    final data =
-        await renderChapter(text, mode, indent) ??
-        await renderChapter(
-          text,
-          mode,
-          indent,
-          await rootBundle.loadString('assets/chinese/${mode == 1 ? 't2s' : 's2t'}.txt', cache: false),
-        );
-    if (data == null) throw const FormatException('无法载入简繁词典');
+    final data = await renderChapter(text, mode, indent);
     return ReadingText(data[0], data[1], data[2], hidden: hidden);
+  }
+
+  // The body was converted before replacement. A hidden duplicate heading is
+  // kept in its original coordinates until a search or the user reveals it.
+  static Future<ReadingText> fromChapter(FilteredChapter chapter, Map style, {
+    bool reveal = false, bool format = true,
+  }) async {
+    final hidden = reveal ? 0 : chapter.titleOffset ?? 0;
+    var text = chapter.text.substring(hidden);
+    var conversion = chapter.conversion;
+    if (chapter.prefix > 0 && hidden == 0) {
+      final title = await create(text.substring(0, chapter.prefix), {'converter': style['converter']});
+      text = title.text + text.substring(chapter.prefix);
+      conversion = [
+        ...title.conversion,
+        for (final change in conversion) [chapter.prefix + change[0], title.text.length + change[1]],
+      ];
+    }
+    final spaces = <List<int>>[];
+    if (chapter.onlineSpaces) text = normalizeOnlineSpaces(text, offsets: spaces);
+    if (!format) return ReadingText(text, conversion, const [], hidden: hidden, spaces: spaces);
+    final trimmed = <List<int>>[], indents = <List<int>>[];
+    final indent = '　' * (style['indent'] as int? ?? 0).clamp(0, 4);
+    final display = chapterParagraphs(text, indent, trimmed: trimmed, indents: indents);
+    return ReadingText(display, conversion, indents, hidden: hidden, spaces: spaces, trimmed: trimmed);
   }
 
   // Each change records the two UTF-16 offsets immediately after it.
@@ -327,11 +394,21 @@ class ReadingText {
       start = at;
     }
     body.write(text.substring(start));
-    return ReadingText(body.toString(), conversion, indents, hidden: hidden, images: changes);
+    return ReadingText(body.toString(), conversion, indents, hidden: hidden, spaces: spaces, trimmed: trimmed, images: changes);
   }
 
-  int original(int pos) => hidden + _map(_map(_map(pos, images, 1), indents, 1), conversion, 1);
-  int rendered(int pos) => pos < hidden ? 0 : _map(_map(_map(pos - hidden, conversion, 0), indents, 0), images, 0);
+  int original(int pos) {
+    final compact = _map(_map(pos, images, 1), indents, 1);
+    final raw = _map(_map(compact, trimmed, 1), spaces, 1);
+    return hidden + _map(raw, conversion, 1);
+  }
+
+  int rendered(int pos) {
+    if (pos < hidden) return 0;
+    final raw = _map(_map(pos - hidden, conversion, 0), spaces, 0);
+    final compact = _map(raw, trimmed, 0);
+    return _map(_map(compact, indents, 0), images, 0);
+  }
 }
 
 ImageProvider readingBackground(String root, Map style, bool dark) {
@@ -535,8 +612,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
   }
 
   Future<void> _pageKeys() async {
-    final keys = await showDialog<Map>(
-      context: context, barrierColor: const Color(0x99000000),
+    final keys = await readerDialog<Map>(
+      context: context,
       builder: (dialog) => Dialog(
         shape: const RoundedRectangleBorder(),
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -578,8 +655,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
 
   Future<String?> _input(String title, {String? name}) {
     var value = name ?? '';
-    return showDialog<String>(
-      context: context, barrierColor: const Color(0x99000000),
+    return readerDialog<String>(
+      context: context,
       builder: (dialog) => readerAlert({
         ...widget.colors, 'background': widget.colors['dialog'] ?? widget.colors['background'],
       }, title, TextFormField(
@@ -592,7 +669,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
       ), [
         TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
         TextButton(onPressed: () => Navigator.pop(dialog, value.trim()), child: Text(context.label('dialog_confirm', '确定'))),
-      ]),
+      ], contentPadding: name == null ? const EdgeInsets.symmetric(horizontal: 20, vertical: 3) : null),
     );
   }
 
@@ -639,7 +716,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
     final font = assets['textFont'];
     (XFile, String)? selected;
     if (font != null) {
-      final apply = await showDialog<bool>(context: context, builder: (dialog) =>
+      final apply = await readerDialog<bool>(context: context, builder: (dialog) =>
         readerAlert(widget.colors, context.label('draw', '提醒'), const Text('排版包包含自选字体，请确认文件可信。'), [
           TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
           TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
@@ -671,7 +748,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
   Future<void> _importPreset() async {
     final mode = await fileActions(context, widget.colors, context.label('import_str', '导入'), [
       ...filePickerOptions(context), context.label('import_on_line', '网络导入'),
-    ]);
+    ], picker: true);
     if (mode == null || !mounted) return;
     final Uint8List bytes;
     if (mode != 2) {
@@ -840,8 +917,8 @@ class _ReadingPanelState extends State<ReadingPanel> {
             ? await openFile(acceptedTypeGroups: [
                 XTypeGroup(label: context.label('text_font', '字体'), extensions: const ['ttf', 'otf', 'ttc']),
               ])
-            : await showDialog<Object>(
-                context: context, barrierColor: const Color(0x99000000),
+            : await readerDialog<Object>(
+                context: context,
                 builder: (_) => FractionallySizedBox(widthFactor: .9, heightFactor: .9, child: Dialog(
                   insetPadding: const EdgeInsets.all(16), shape: const RoundedRectangleBorder(),
                   constraints: const BoxConstraints(),
@@ -903,9 +980,9 @@ class _ReadingPanelState extends State<ReadingPanel> {
       'animations': animationNames(context),
       'share': _draft['shareLayout'] == true,
       'selected': pairs.indexWhere((pair) => pair.$1 == selected || pair.$2 == selected),
-      'divider': Theme.of(context).dividerColor.toARGB32(),
-      'checkFill': widget.colors['background'],
-      'checkEdge': widget.colors['secondary'],
+      'divider': widget.dark ? 0x634d4d4d : 0x63acacac,
+      'checkFill': widget.dark ? 0xff232a3d : 0xffffffff,
+      'checkEdge': widget.dark ? 0x30ffffff : 0x30000000,
       'labels': {
         'weight': context.label('text_font_weight_converter', '文章字重切换'),
         'weightText': context.label('font_weight_text', '中/粗/细'),
@@ -968,12 +1045,14 @@ class _ReadingPanelState extends State<ReadingPanel> {
       'color': ['跟随内容', '自定义'],
       'dividerColor': ['默认', '跟随内容', '自定义'],
     };
-    await showDialog<void>(
+    await readerDialog<void>(
       context: context, barrierColor: tips ? const Color(0x99000000) : Colors.transparent,
       builder: (dialog) => StatefulBuilder(builder: (context, update) {
         final config = {
           ...widget.colors, 'labels': labels, 'options': options, 'mode': _draft['titleMode'] ?? 0,
           'header': _draft['showHeaderLine'] ?? false, 'footer': _draft['showFooterLine'] ?? true,
+          'menu': widget.dark ? 0xff232a3d : 0xffffffff,
+          'stroke': widget.dark ? 0x30ffffff : 0x30000000,
           'choices': {
             'header': _draft['headerMode'] ?? 0, 'footer': _draft['footerMode'] ?? 0,
             'slots': [for (final e in tipSlots.entries) _draft[e.key] ?? e.value],
@@ -1041,15 +1120,22 @@ class _ReadingPanelState extends State<ReadingPanel> {
     if (!tips && mounted) _close();
   }
 
+  Map<String, String> _labels(String array, Map<String, String> entries) => {
+    for (final (i, entry) in entries.entries.indexed) entry.key: context.label('${array}_$i', entry.value),
+  };
+
   Widget _choice(String key, String title, Map<String, String> choices) {
     final String value = _draft[key] ?? choices.keys.first;
-    return preferenceRow(widget.colors, title, '', () async {
+    return LayoutBuilder(builder: (_, bounds) => preferenceRow(widget.colors, title, '', () async {
       final keys = choices.keys.toList();
       final i = await readerChoice(context, title, choices.values.toList(),
           colors: widget.colors, selected: keys.indexOf(value));
       if (mounted && i != null) await _action(key, keys[i]);
-    }, trailing: Padding(padding: const EdgeInsets.symmetric(vertical: 8),
-        child: preferenceValue(widget.colors, choices[value] ?? '')));
+    }, trailing: Container(
+      constraints: BoxConstraints(maxWidth: bounds.maxWidth / 2),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: preferenceValue(widget.colors, choices[value] ?? ''),
+    )));
   }
 
   Widget _switch(String key, String title, bool initial) => preferenceSwitch(
@@ -1066,17 +1152,18 @@ class _ReadingPanelState extends State<ReadingPanel> {
         '3': context.label('screen_sensor', '跟随传感器'),
         '4': context.label('screen_portrait_reversed', '反向竖屏'),
       }),
-      _choice('keepLight', context.label('keep_light', '屏幕超时'), screenTimeouts),
+      _choice('keepLight', context.label('keep_light', '屏幕超时'), _labels('screen_time_out', screenTimeouts)),
       _switch('hideStatusBar', context.label('pt_hide_status_bar', '隐藏状态栏'), false),
       _switch('hideNavigationBar', context.label('pt_hide_navigation_bar', '隐藏导航栏'), false),
       _switch('readBodyToLh', context.label('read_body_to_lh', '扩展到刘海'), true),
       _switch('paddingDisplayCutouts', context.label('padding_display_cutouts', '填充刘海区域'), false),
       _choice('doubleHorizontalPage', context.label('double_page_horizontal', '平板/横屏双页'),
-          const {'0': '全局单页', '1': '全局双页', '2': '横屏双页', '3': '平板/横屏双页'}),
+          _labels('double_page_title', _doublePageModes)),
       _choice('progressBarBehavior', context.label('progress_bar_behavior', '进度条行为'), {
         'page': context.label('adjust_chapter_page', '调整章节页码'),
         'chapter': context.label('adjust_chapter_index', '调整章节序号'),
       }),
+      _switch('useZhLayout', context.label('use_zh_layout', '使用自定义中文分行'), false),
       _switch('justify', context.label('text_full_justify', '两端对齐'), true),
       _switch('bottomJustify', context.label('text_bottom_justify', '文字底部对齐'), true),
       _switch('mouseWheelPage', context.label('mouse_wheel_page', '鼠标滚轮翻页'), true),
@@ -1097,6 +1184,7 @@ class _ReadingPanelState extends State<ReadingPanel> {
           () => Navigator.pop(context, {..._draft, 'readerAction': 11})),
       _switch('disableReturnKey', context.label('disable_return_key', '禁用返回键'), false),
       preferenceRow(widget.colors, context.label('custom_page_key', '自定义翻页按键'), '', _pageKeys),
+      _switch('expandTextMenu', context.label('expand_text_menu', '展开文本选择菜单'), false),
       _switch('showReadTitleAddition', context.label('show_read_title_addition', '展示顶部工具栏附加区域'), true),
       _switch('readBarStyleFollowPage', context.label('read_bar_style_follow_page', '工具栏样式跟随页面'), false),
       for (final (id, key, label) in [
@@ -1107,9 +1195,11 @@ class _ReadingPanelState extends State<ReadingPanel> {
             () => Navigator.pop(context, {..._draft, 'readerAction': id})),
       _switch('tocUiUseReplace', '目录标题使用净化规则', false),
       _switch('underline', '正文下划线', false),
-      _switch('brightnessAuto', '亮度跟随系统', true),
-      if (_draft['brightnessAuto'] == false)
-        _slider(widget.dark ? 'nightBrightness' : 'brightness', widget.dark ? '夜间亮度' : '日间亮度', 100, 255),
+      if (_draft['showBrightnessView'] != false) ...[
+        _switch('brightnessAuto', '亮度跟随系统', true),
+        if (_draft['brightnessAuto'] == false)
+          _slider(widget.dark ? 'nightBrightness' : 'brightness', widget.dark ? '夜间亮度' : '日间亮度', 100, 255),
+      ],
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
         child: readingSlider(_controls, '翻页秒数', (_draft['seconds'] ?? 10) - 1, 299,
             (n) => _action('seconds', n + 1), offset: 1)),
@@ -1127,23 +1217,33 @@ class _ReadingPanelState extends State<ReadingPanel> {
   ));
 
   @override
-  Widget build(BuildContext context) => PopScope<Map>(
-    canPop: false,
-    onPopInvokedWithResult: (done, _) {
-      if (!done) _close();
-    },
-    child: SafeArea(top: false, child: Stack(children: [
-      switch (_section) {
-        'image' => _background(),
-        'padding' => const SizedBox.shrink(),
-        _ => widget.appearance ? _appearance() : _preferences(),
+  Widget build(BuildContext context) {
+    return PopScope<Map>(
+      canPop: false,
+      onPopInvokedWithResult: (done, _) {
+        if (!done) _close();
       },
-      if (_notice != null) Positioned(left: 12, right: 12, bottom: 32, child: IgnorePointer(child:
-        Center(child: Semantics(liveRegion: true, child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(24)),
-          child: Text(_notice!, style: const TextStyle(color: Colors.white, fontSize: 14)),
-        ))))),
-    ])),
-  );
+      child: SafeArea(top: false,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Color(widget.colors['background']), boxShadow: [
+            if (_section != 'padding' && !widget.ink)
+              const BoxShadow(color: Color(0x30000000), offset: Offset(0, 6), blurRadius: 24),
+          ]),
+          child: Stack(children: [
+            switch (_section) {
+              'image' => _background(),
+              'padding' => const SizedBox.shrink(),
+              _ => widget.appearance ? _appearance() : _preferences(),
+            },
+            if (_notice != null) Positioned(left: 12, right: 12, bottom: 32, child: IgnorePointer(child:
+              Center(child: Semantics(liveRegion: true, child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(24)),
+                child: Text(_notice!, style: const TextStyle(color: Colors.white, fontSize: 14)),
+              ))))),
+          ]),
+        ),
+      ),
+    );
+  }
 }

@@ -13,6 +13,27 @@ void main() {
   };
   const options = {'min': 8, 'max': 16, 'value': 8, 'title': '字号', 'neutral': '默认'};
 
+  testWidgets('320dp 下阈值弹窗保留两侧边距，四位数滚轮使用原版宽度', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(
+      onPressed: () => showNumberPicker(context, theme, const {
+        'min': 0, 'max': 9999, 'value': 0, 'title': '滑动翻页阈值（0 = 系统默认值）',
+      }),
+      child: const Text('设置'),
+    ))));
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    final dialog = find.descendant(of: find.byType(Dialog), matching: find.byType(Material)).first;
+    expect(tester.getRect(dialog), const Rect.fromLTWH(5, 179, 310, 282));
+    expect(tester.getSize(find.byType(ReaderNumberPicker)), const Size(304, 282));
+    expect(tester.getSize(find.byType(ListWheelScrollView)).width, 64);
+    expect(find.text('9999'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderNumberPicker), findsNothing);
+  });
+
   Future<List<Object?>> launch(WidgetTester tester, {int max = 16, String reset = '默认'}) async {
     final calls = <Object?>[];
     await tester.binding.setSurfaceSize(const Size(288, 304));
@@ -90,6 +111,58 @@ void main() {
     await tester.enterText(find.byType(TextField), '2147483650');
     await tester.tap(find.text('确定'));
     expect(calls.single, 2147483647);
+  });
+
+  testWidgets('键入后直接点相邻一格以输入值为准，越过上限回到最小值', (tester) async {
+    final calls = await launch(tester);
+    await tester.tap(find.text('8'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '15');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('16'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(tester.getCenter(find.text('16')).dy, closeTo(tester.getCenter(find.byType(ListWheelScrollView)).dy, 1));
+    await tester.tap(find.text('8'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确定'));
+    expect(calls, [8]);
+  });
+
+  testWidgets('粘贴超过整数范围的数字后按完成立即确认，保存设置允许的最大值', (tester) async {
+    final calls = await launch(tester, max: 2147483647);
+    await tester.tap(find.text('8'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '214748364780010001200350');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(find.text('确定'));
+    expect(calls, [2147483647]);
+  });
+
+  testWidgets('窄屏放大字号弹出键盘后，输入行与确认按钮仍可见', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(240, 330);
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.7;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final result = showNumberPicker(tester.element(find.byType(Scaffold)), theme,
+        {...options, 'title': '滑动翻页阈值（0 = 系统默认值）'});
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('8'));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 195);
+    await tester.pumpAndSettle();
+    final input = find.byType(TextField);
+    expect(tester.getSize(input).height, greaterThanOrEqualTo(48));
+    for (final target in [input, find.text('确定')]) {
+      expect(tester.getRect(target).top, greaterThanOrEqualTo(0));
+      expect(tester.getRect(target).bottom, lessThanOrEqualTo(135));
+    }
+    await tester.enterText(input, '13');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(await result, 13);
   });
 
   for (final button in ['默认', '取消']) {

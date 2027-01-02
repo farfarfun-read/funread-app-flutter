@@ -208,10 +208,10 @@ class _RecordsScreenState extends State<RecordsScreen> {
         style: TextStyle(color: _color(secondary ? 'secondary' : 'text'), fontSize: 14, height: 1.5),
       ),
     );
-    Widget line(String label, String value) => Row(
+    Widget line(String label, String value) => Wrap(
       children: [
         text(_label(label), secondary: true),
-        Expanded(child: text(value, secondary: true)),
+        text(value, secondary: true),
       ],
     );
     return InkWell(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app/reader_choice.dart';
 import 'package:funread_app/reading_settings.dart';
 import 'package:funread_app/tap_grid.dart';
 
@@ -25,14 +26,23 @@ void main() {
     Future<void> choose(int index, String name) async {
       await tester.tap(buttons.at(index + 1));
       await tester.pumpAndSettle();
-      final options = find.byType(SimpleDialogOption);
-      expect(options, findsNWidgets(15));
-      expect(find.descendant(of: options.at(6), matching: find.text('上一段')), findsOneWidget);
-      final option = find.widgetWithText(SimpleDialogOption, name);
-      await tester.ensureVisible(option);
+      final dialog = find.byType(ReaderChoiceList);
+      final choice = tester.widget<ReaderChoiceList>(dialog);
+      expect(choice.selector, isTrue);
+      expect(choice.config['items'], hasLength(15));
+      expect(choice.config['items'][6], '上一段');
+      final option = find.descendant(of: dialog, matching: find.text(name));
+      await tester.scrollUntilVisible(option, 160,
+        scrollable: find.descendant(of: dialog, matching: find.byType(Scrollable)));
       await tester.tap(option);
       await tester.pumpAndSettle();
     }
+    await tester.tap(buttons.at(5));
+    await tester.pumpAndSettle();
+    expect(find.text('选择操作'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(actions, isEmpty);
     await choose(4, '无操作');
     expect(actions, isEmpty);
     await choose(0, '菜单');

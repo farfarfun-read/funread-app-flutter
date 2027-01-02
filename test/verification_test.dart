@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app/photo.dart';
 import 'package:funread_app/verification.dart';
 
 void main() {
@@ -25,7 +26,8 @@ void main() {
     await tester.enterText(find.byType(TextField), draft);
     await tester.tap(find.byType(Image));
     await tester.pumpAndSettle();
-    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(tester.getSize(find.byType(PhotoPanel)), const Size(800, 600));
+    expect(find.byType(AppBar), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(results, isEmpty);

@@ -1,7 +1,13 @@
 import 'package:flutter/widgets.dart';
+import 'package:web/web.dart' as web;
 
 /// build-browser.sh reads the code points here and packages the original SVGs.
 abstract final class WebIcons {
+  // The packaged HTML includes the original paths for native browser labels.
+  // Unpackaged Flutter builds can still use the corresponding font glyph.
+  static web.Element? template(IconData icon) => web.document.getElementById('web-icon-${icon.codePoint}');
+
+
   static const github = IconData(0xf000, fontFamily: 'WebIcons');
   static const moon = IconData(0xf001, fontFamily: 'WebIcons');
   static const sunny = IconData(0xf002, fontFamily: 'WebIcons');
@@ -21,4 +27,12 @@ abstract final class WebIcons {
   static const edit = IconData(0xf010, fontFamily: 'WebIcons');
   static const folder = IconData(0xf011, fontFamily: 'WebIcons');
   static const link = IconData(0xf012, fontFamily: 'WebIcons');
+  static const loading = IconData(0xf013, fontFamily: 'WebIcons');
+  static const close = IconData(0xf014, fontFamily: 'WebIcons');
+  static const infoFilled = IconData(0xf015, fontFamily: 'WebIcons');
+  static const successFilled = IconData(0xf016, fontFamily: 'WebIcons');
+  static const warningFilled = IconData(0xf017, fontFamily: 'WebIcons');
+  static const circleCloseFilled = IconData(0xf018, fontFamily: 'WebIcons');
+  static const minus = IconData(0xf019, fontFamily: 'WebIcons');
+  static const plus = IconData(0xf01a, fontFamily: 'WebIcons');
 }

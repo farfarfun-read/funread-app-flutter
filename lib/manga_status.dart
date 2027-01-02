@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'number_picker.dart';
 import 'manga_settings.dart';
+import 'manga_footer.dart';
 import 'manga_pages.dart';
 import 'reader_menu.dart';
 
@@ -101,7 +102,7 @@ class _MangaStatusState extends State<MangaStatusPanel> {
               onMenu: () => _channel.invokeMethod<void>('menu'),
               state: {...state, ...mangaPresentation(state)}),
             if (footer != null && flags != null && !flags['hidden']!) Positioned(left: 0, right: 0, bottom: 0, height: 30,
-              child: _Footer(state['clock'], flags['center']!, mangaLabel(flags, config['labels'], footer))),
+              child: MangaFooter(state['clock'], flags['center']!, mangaLabel(flags, config['labels'], footer))),
             if (state['menu'] == true)
               ReaderMenuView(data: _menuData(config, state), channel: _channel),
           ],
@@ -132,43 +133,4 @@ class _MangaStatusState extends State<MangaStatusPanel> {
       );
     },
   );
-}
-
-class _Footer extends StatelessWidget {
-  const _Footer(this.clock, this.center, this.label);
-
-  final String clock, label;
-  final bool center;
-
-  Widget _text(String value) {
-    const style = TextStyle(inherit: false, fontSize: 8, height: 10 / 8);
-    return Stack(children: [
-      ExcludeSemantics(child: Text(value, maxLines: 1, style: style.copyWith(
-        foreground: Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = const Color(0xc8ffffff),
-        shadows: const [Shadow(color: Color(0xff808080), blurRadius: 2, offset: Offset(1, 1))],
-      ))),
-      Text(value, maxLines: 1, style: style.copyWith(color: const Color(0xc8000000))),
-    ]);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final insets = MediaQuery.viewPaddingOf(context);
-    return IgnorePointer(child: Padding(
-      padding: EdgeInsets.fromLTRB(20.0 + (insets.left >= 10 ? insets.left : 0.0), 10,
-        20.0 + (insets.right >= 10 ? insets.right : 0.0), 10),
-      child: Row(children: [
-        if (center) ExcludeSemantics(child: Opacity(opacity: 0, child: _text(clock))),
-        Expanded(child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: center ? Alignment.center : Alignment.centerLeft,
-          child: _text(label),
-        )),
-        _text(clock),
-      ]),
-    ));
-  }
 }

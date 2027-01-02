@@ -4,6 +4,27 @@ import 'api.dart';
 
 const _json = JsonEncoder.withIndent('  ');
 
+// The first two bits are playback modes and last only for this reading session.
+const defaultMangaFlags = 1 << 7;
+const savedMangaFlags = 0x3fc;
+const androidMangaFlags = {
+  'enableMangaEInk': 1 << 2,
+  'enableMangaGray': 1 << 3,
+  'enableMangaHorizontalScroll': 1 << 4,
+  'disableMangaPageAnim': 1 << 5,
+  'disableHorizontalPageSnap': 1 << 6,
+  'disableMangaScale': 1 << 7,
+  'disableClickScroll': 1 << 8,
+  'hideMangaTitle': 1 << 9,
+};
+
+int mangaOptions(Map settings) => androidMangaFlags.entries.fold(defaultMangaFlags, (flags, entry) =>
+    switch (settings[entry.key]) {
+      true => flags | entry.value,
+      false => flags & ~entry.value,
+      _ => flags,
+    });
+
 Map _settings(String text) {
   if (text.isEmpty) return const {};
   try {

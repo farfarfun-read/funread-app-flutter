@@ -1,0 +1,36 @@
+[
+  {
+    "sourceName": "虎牙直播 · 直达房间",
+    "sourceUrl": "https://www.huya.com/",
+    "sourceGroup": "视频实测",
+    "enabled": true,
+    "enableJs": true,
+    "loadWithBaseUrl": true,
+    "singleUrl": false,
+    "sortUrl": "英雄联盟::https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId=1&tagAll=0&page={{page}}\nlol云顶之弈::https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId=5485&tagAll=0&page={{page}}\n穿越火线::https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId=4&tagAll=0&page={{page}}\nDNF::https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId=2&tagAll=0&page={{page}}\n魔兽世界::https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId=8&tagAll=0&page={{page}}\n炉石传说::https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId=393&tagAll=0&page={{page}}\n魔兽世界3::https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId=4615&tagAll=0&page={{page}}\n绝地求生::https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId=2793&tagAll=0&page={{page}}\n我的世界::https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId=1732&tagAll=0&page={{page}}\n二次元::https://www.huya.com/cache.php?m=LiveList&do=getLiveListByPage&gameId=2633&tagAll=0&page={{page}}",
+    "ruleArticles": "$.data.datas",
+    "ruleTitle": "$.introduction",
+    "rulePubDate": "$.nick",
+    "ruleImage": "$.screenshot",
+    "ruleLink": "https://liveshare.huya.com/iframe/{{$.profileRoom}}",
+    "ruleNextPage": "PAGE"
+  },
+  {
+    "sourceName": "央视网 · 视频",
+    "sourceUrl": "https://m.cctv.com/",
+    "sourceGroup": "视频实测",
+    "enabled": true,
+    "enableJs": true,
+    "loadWithBaseUrl": true,
+    "singleUrl": true
+  },
+  {
+    "sourceName": "哔哩哔哩 · 网页",
+    "sourceUrl": "https://m.bilibili.com/",
+    "sourceGroup": "视频实测",
+    "enabled": true,
+    "enableJs": true,
+    "loadWithBaseUrl": true,
+    "singleUrl": true
+  }
+]

@@ -22,6 +22,11 @@ on:
         type: boolean
         default: false
 
+      profile_compare:
+        description: 离线对照首页、个人设置、规则、帮助和封面选项，不导入在线书源
+        type: boolean
+        default: false
+
       import_compare:
         description: 在同一台简体中文设备核对七类导入对话框和选中状态
         type: boolean
@@ -32,8 +37,48 @@ on:
         type: boolean
         default: false
 
+      file_compare:
+        description: 对照双版文件书源、下载选择、目录授权和压缩包内书籍导入
+        type: boolean
+        default: false
+
       reader_compare:
-        description: 对照原版与 Flutter 的简体中文 TXT 阅读、菜单及目录
+        description: 对照原版与 Flutter 的简体中文 TXT、EPUB 和 PDF 阅读、菜单及目录
+        type: boolean
+        default: false
+
+      dict_compare:
+        description: 对照双版覆盖导入词典、长按查词、禁用规则和标签切换
+        type: boolean
+        default: false
+
+      dav_check:
+        description: 在隔离的 Release 模拟器中回放 HTTPS 阅读进度，不上传安装包
+        type: boolean
+        default: false
+
+      compat_check:
+        description: 在最低版本 Android 7.0 上验证 x86_64 Release 启动、在线书源和离线续读
+        type: boolean
+        default: false
+
+      tts_check:
+        description: 用本地测试语音服务回放 Android 跨页朗读、后台媒体键和合成错误恢复
+        type: boolean
+        default: false
+
+      audio_compare:
+        description: 对照双版有声书初始状态、调速、定时、循环、拖动和选章
+        type: boolean
+        default: false
+
+      manga_compare:
+        description: 对照双版内网漫画的首屏、翻页、菜单、页脚、目录与选章进度
+        type: boolean
+        default: false
+
+      pdf_compare:
+        description: 仅核对双版首次分享 PDF、翻页、分段、目录和保存的阅读位置
         type: boolean
         default: false
 
@@ -77,12 +122,12 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.47.7'
-  BUILD_MODE: ${{ (github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release || inputs.release_apks) && 'release' || 'debug' }}
+  BUILD_MODE: ${{ (github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release || inputs.release_apks || inputs.dav_check || inputs.compat_check) && 'release' || 'debug' }}
   RELEASE_TAG: ${{ inputs.hourly_release && format('hourly-{0}', github.run_number) || github.event.release.tag_name || inputs.publish_tag }}
 
 jobs:
   core:
-    if: ${{ !inputs.device_apk_run && !inputs.release_apks }}
+    if: ${{ !inputs.device_apk_run && !inputs.release_apks && !inputs.dav_check && !inputs.compat_check }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -151,7 +196,7 @@ jobs:
 
   browser_parity:
     needs: android
-    if: ${{ !cancelled() && !inputs.release_apks && needs.android.outputs.web == 'success' }}
+    if: ${{ !cancelled() && !inputs.release_apks && !inputs.dav_check && !inputs.compat_check && needs.android.outputs.web == 'success' }}
     uses: ./.github/workflows/web.yml
     with:
       reuse: true
@@ -231,7 +276,29 @@ jobs:
           path: browser/build/web/
           if-no-files-found: error
           retention-days: 5
+      - name: Build an isolated ARM64 release with a disposable HTTPS fixture
+        if: inputs.dav_check
+        run: |
+          test -z "$RELEASE_TAG"
+          bash .github/scripts/dav_device.sh
+      - name: Exercise Android pause, resume and cloud conflicts
+        if: inputs.dav_check
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          script: python3 .github/scripts/dav_device.py
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.dav_check
+        with:
+          name: webdav-device
+          path: build/device/
+          retention-days: 5
       - name: Assemble arm64-v8a or all three Release splits in one Gradle invocation
+        if: ${{ !inputs.dav_check }}
         working-directory: android
         run: |
           if git ls-files -- '*.kt' '*.java' '*.kts' | grep .; then
@@ -252,9 +319,11 @@ jobs:
           ./gradlew --stacktrace --build-cache -Psplit-per-abi=true "-Ptarget-platform=$targets" \
             "${args[@]}" ":app:assembleApp${BUILD_MODE^}"
       - name: Check split ABIs, ARM64 libraries, permissions and offline assets
+        if: ${{ !inputs.dav_check }}
         run: python3 .github/scripts/check-apks.py
       - uses: actions/upload-artifact@v7
         id: app
+        if: ${{ !inputs.dav_check }}
         with:
           compression-level: 0
           name: funread-arm64-v8a
@@ -263,7 +332,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
       - uses: actions/upload-artifact@v7
-        if: env.BUILD_MODE == 'release'
+        if: env.BUILD_MODE == 'release' && !inputs.dav_check
         with:
           compression-level: 0
           name: funread-armeabi-v7a
@@ -272,7 +341,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
       - uses: actions/upload-artifact@v7
-        if: env.BUILD_MODE == 'release'
+        if: env.BUILD_MODE == 'release' && !inputs.dav_check
         with:
           compression-level: 0
           name: funread-x86_64
@@ -284,12 +353,15 @@ jobs:
 
   device:
     needs: android
-    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.device) && (inputs.device_apk_run || needs.android.outputs.ready == 'success') }}
+    if: ${{ !cancelled() && !inputs.dav_check && (github.event_name != 'workflow_dispatch' || inputs.device) && (inputs.device_apk_run || needs.android.outputs.ready == 'success') }}
+    env:
+      DEVICE_ABI: ${{ inputs.compat_check && 'x86_64' || 'arm64-v8a' }}
     permissions:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Includes a second installation, backup round trip, and background playback on the ARM bridge.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
         with:
@@ -307,23 +379,23 @@ jobs:
           gh api "$run/jobs" --jq '.jobs[] | select(.name=="android") | .conclusion' | grep -Fx success
           sha=$(jq -r .head_sha "$RUNNER_TEMP/source.json")
           git merge-base --is-ancestor "$sha" HEAD
-          git diff --exit-code "$sha" HEAD -- . ':!docs' ':!README.md' ':!.github/scripts/device.py' ':!.github/scripts/archives.py' ':!.github/workflows/verify.yml'
+          git diff --exit-code "$sha" HEAD -- . ':!docs' ':!README.md' ':!.github/scripts/device.py' ':!.github/scripts/tts/' ':!.github/scripts/archives.py' ':!.github/workflows/verify.yml'
           echo "Testing the verified APK from $sha"
       - uses: actions/download-artifact@v8
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.device_apk_run || github.run_id }}
-          name: funread-arm64-v8a
+          name: funread-${{ env.DEVICE_ABI }}
           path: build/device-apk
       - name: Fetch the v1.3.1 ARM64 baseline for coexistence or reverse restore
-        if: env.BUILD_MODE == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.search_check)
+        if: "!inputs.compat_check && (env.BUILD_MODE == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.search_check))"
         run: |
           curl -fsSL --retry 3 -o build/baseline.apk https://github.com/farfarfun-read/funread-android/releases/download/v1.3.1/funread_app_1.3.1_arm64-v8a.apk
           echo '2576a3e0f36239e55cd9cbfd0c025a92d251cc096a220fb863850a2b915e9593  build/baseline.apk' | sha256sum -c -
-      - name: Prepare only the ARM64 package and fixtures
+      - name: Prepare the device package and fixtures
         run: |
           # Sign the emulator's private copy of an unsigned Release build with a disposable key.
-          apk=build/device-apk/app-arm64-v8a-app-release.apk
+          apk=build/device-apk/app-$DEVICE_ABI-app-release.apk
           if [[ -f "$apk" ]]; then
             key="$RUNNER_TEMP/emulator.p12"
             keytool -genkeypair -alias emulator -keystore "$key" -storepass ephemeral \
@@ -332,8 +404,35 @@ jobs:
             rm "$key"
           fi
           sudo chmod a+rw /dev/kvm
+          python3 -m pip install Pillow
           python3 .github/scripts/archives.py
+      - name: Build the offline voice and clipboard fixtures outside the production app
+        if: env.BUILD_MODE == 'debug' && (inputs.tts_check || inputs.profile_compare || inputs.import_compare)
+        run: bash .github/scripts/tts/build.sh
+      # The runner sends an unbounded MENU key before our script. On API 24
+      # unlock only after chinese_device has restarted the Android framework.
+      - name: Check the minimum SDK with a bounded boot and unlock
+        if: inputs.compat_check
+        timeout-minutes: 15
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" ANDROID_SERIAL=emulator-5554
+          mkdir -p "$ANDROID_AVD_HOME" build/device
+          image='system-images;android-24;google_apis;x86_64'
+          sdkmanager --install emulator platform-tools "$image" > /dev/null
+          echo no | avdmanager create avd -n compat -k "$image"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd compat -port 5554 -memory 3072 -cores 2 \
+            -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect > build/device/emulator.log 2>&1 &
+          emulator=$!
+          trap 'kill "$emulator" || true' EXIT
+          timeout 300 adb wait-for-device shell 'until getprop sys.boot_completed | grep -qx 1; do sleep 1; done'
+          for scale in window_animation transition_animation animator_duration; do
+            timeout 20 adb shell settings put global "${scale}_scale" 0
+          done
+          python3 .github/scripts/device.py
       - name: Run all device checks against the same installation
+        if: ${{ !inputs.compat_check }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -342,7 +441,7 @@ jobs:
           arch: x86_64
           ram-size: 4096M
           disable-animations: true
-          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.reader_compare && '--reader-compare' || inputs.source_center && '--source-center') || '' }}
+          script: python3 .github/scripts/device.py ${{ env.BUILD_MODE == 'debug' && (inputs.search_check && '--search-check' || inputs.display_compare && '--display-compare' || inputs.profile_compare && '--profile-compare' || inputs.import_compare && '--import-compare' || inputs.book_compare && '--book-compare' || inputs.file_compare && '--file-compare' || inputs.reader_compare && '--reader-compare' || inputs.dict_compare && '--dict-compare' || inputs.tts_check && '--tts-check' || inputs.audio_compare && '--audio-compare' || inputs.manga_compare && '--manga-compare' || inputs.pdf_compare && '--pdf-compare' || inputs.source_center && '--source-center') || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -352,7 +451,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release
+    if: ${{ !inputs.dav_check && !inputs.compat_check && (github.event_name == 'release' || inputs.publish_tag || inputs.hourly_release) }}
     needs: [core, android, device, browser_parity]
     runs-on: ubuntu-latest
     concurrency:
@@ -401,7 +500,7 @@ jobs:
             "$signer" verify --print-certs "$apk" | grep -Fx \
               'Signer #1 certificate SHA-256 digest: 539f7e3e2dd675a7a608d5e274f53086b086255ac1c95c0d528b0302d631ceae'
           done
-          (cd signed && sha256sum *.apk > SHA256SUMS.txt)
+          (cd signed && sha256sum -- *.apk > SHA256SUMS.txt)
       - name: Publish signed APKs and checksums
         env:
           GH_TOKEN: ${{ github.token }}

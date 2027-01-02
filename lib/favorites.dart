@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'source_reader.dart';
+import 'app_labels.dart';
+import 'rss_document.dart';
 import 'reader_theme.dart';
 
 class FavoritesScreen extends StatefulWidget {
@@ -30,7 +31,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
   int _generation = 0;
   bool _failed = false;
 
-  String label(String key) => const {
+  static const _fallbacks = {
     'title': '收藏夹',
     'group': '分组',
     'prompt': '提醒',
@@ -42,7 +43,17 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
     'all': '全部',
     'favorite': '收藏',
     'cover': '封面',
-  }[key]!;
+  };
+
+  String label(String key) => context.label(switch (key) {
+    'title' => 'favorites',
+    'prompt' => 'draw',
+    'confirm' => 'sure_del',
+    'deleteGroup' => 'delete_select_group',
+    'deleteAll' => 'delete_all',
+    'cover' => 'img_cover',
+    _ => key,
+  }, _fallbacks[key]!);
 
   @override
   void initState() {
@@ -148,7 +159,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
             onSelected: (index) => _tabs!.animateTo(index),
             itemBuilder: (_) => [
               for (final (i, name) in _names.indexed)
-                PopupMenuItem(value: i, child: Text(name.isEmpty ? '未分组' : name)),
+                PopupMenuItem(value: i, child: Text(name.isEmpty ? context.label('no_group', '未分组') : name)),
             ],
           ),
           SizedBox(
@@ -172,7 +183,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
                 isScrollable: true,
                 labelColor: Theme.of(context).colorScheme.onSurface,
                 indicatorColor: Theme.of(context).colorScheme.primary,
-                tabs: [for (final name in _names) Tab(text: name.isEmpty ? '未分组' : name)],
+                tabs: [for (final name in _names) Tab(text: name.isEmpty ? context.label('no_group', '未分组') : name)],
               ),
             Expanded(
               child: TabBarView(
@@ -188,7 +199,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> with TickerProviderSt
                             children: [
                               Expanded(child: _article(_groups[name][i])),
                               IconButton(
-                                tooltip: '编辑收藏',
+                                tooltip: context.label('edit', '编辑收藏'),
                                 onPressed: () =>
                                     _invoke(() => widget.edit({..._groups[name][i] as Map, 'group': name})),
                                 icon: const Icon(Icons.edit_outlined),
@@ -267,7 +278,14 @@ class _Cover extends StatefulWidget {
 }
 
 class _CoverState extends State<_Cover> {
-  late final image = sourceImage(widget.item['image'], const {});
+  VoidCallback? _cancel;
+  late final image = rssImage(widget.item['image'], const {}, cancel: (cancel) => _cancel = cancel);
+
+  @override
+  void dispose() {
+    _cancel?.call();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(

@@ -3,9 +3,38 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app/read_style.dart';
 import 'package:funread_app/reader_layout.dart';
 
 void main() {
+  testWidgets('分屏边距滑杆保留加减按钮大小，放大字号时仍可调整并提交数值', (tester) async {
+    const config = {'text': 0xff222222, 'accent': 0xff105ffa, 'labels': {'minus': '减', 'plus': '加'}};
+    final saved = <int>[];
+    var value = 100;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: MediaQuery(
+      data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
+      child: SizedBox(width: 200, child: StatefulBuilder(builder: (context, update) =>
+        readingSlider(config, '上边距', value, 200, (n) {
+          update(() => value = n);
+          saved.add(n);
+        }))),
+    )))));
+    await tester.pumpAndSettle();
+    for (final action in ['加', '减']) {
+      final button = find.byTooltip(action);
+      expect(tester.getSize(button), const Size.square(44));
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+    expect(saved, [101, 100]);
+    final track = find.byType(Slider);
+    expect(tester.getSize(track).width, 28);
+    await tester.drag(track, const Offset(16, 0));
+    await tester.pumpAndSettle();
+    expect(saved.last, 200);
+    expect(find.text('200'), findsOneWidget);
+  });
+
   testWidgets('reader styles send slider units and keep tap, edit and add distinct', (tester) async {
     const channel = MethodChannel('funread/readStyle');
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -43,6 +72,21 @@ void main() {
     final tips = find.text('tips', findRichText: true);
     expect(tester.getCenter(indent).dy, tester.getCenter(tips).dy);
     expect(tester.getCenter(find.text('Slide')).dy, tester.getCenter(find.text('Scroll')).dy);
+    // The trailing buttons receive the spare physical pixels at either density.
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final (density, widths) in [(1.0, [59, 59, 60, 60, 60]), (3.0, [178, 179, 179, 179, 179])]) {
+      tester.view.devicePixelRatio = density;
+      await tester.pumpAndSettle();
+      for (final (i, label) in ['Cover', 'Slide', 'Simulation', 'Scroll', 'None'].indexed) {
+        final tap = find.ancestor(of: find.text(label), matching: find.byType(InkWell)).first;
+        expect(tester.getSize(tap).width * density, closeTo(widths[i], .001));
+      }
+    }
+    final paper = find.text('Paper');
+    expect(tester.widget<Text>(paper).style?.fontSize, 15);
+    expect(tester.getSize(paper).height, lessThan(48));
+    final preview = find.ancestor(of: paper, matching: find.byType(InkWell)).first;
+    expect(tester.getCenter(paper), tester.getCenter(preview));
     await tester.tap(find.byTooltip('plus').first);
     await tester.pumpAndSettle();
     expect(calls.single.arguments, {'index': 0, 'value': 14});
@@ -211,6 +255,13 @@ void main() {
     expect(sliders.length, 12);
     expect(tester.getTopLeft(find.byType(Slider).at(1)).dy -
         tester.getTopLeft(find.byType(Slider).first).dy, 44);
+    // The body and footer titles each occupy 47 dp including their padding.
+    for (final section in [4, 8]) {
+      final gap = tester.getCenter(find.byType(Slider).at(section)).dy -
+          tester.getCenter(find.byType(Slider).at(section - 1)).dy;
+      expect(gap, 44 + 47);
+    }
+    expect(tester.widget<Text>(find.text('上').first).style?.fontSize, 14);
     expect(tester.widget<Checkbox>(find.byType(Checkbox).first).checkColor, const Color(0xff006622));
     expect(sliders[0].value, 0);
     expect(sliders[4].max, 200);

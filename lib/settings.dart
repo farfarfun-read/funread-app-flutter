@@ -128,7 +128,7 @@ class _SettingsState extends State<SettingsPanel> {
             ReaderTheme(config: config, child: Dialog(
               insetPadding: EdgeInsets.zero, clipBehavior: Clip.antiAlias,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              child: SizedBox(width: double.infinity, height: 110 + 48.0 * values.length,
+              child: SizedBox(width: double.infinity, height: 112 + 48.0 * values.length,
                 child: ReaderChoiceList(config: {...config, ...options},
                   select: (index) => Navigator.pop(context, index))),
             )));

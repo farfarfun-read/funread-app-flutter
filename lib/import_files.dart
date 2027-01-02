@@ -75,15 +75,42 @@ class _ImportFilesState extends State<ImportFilesPanel> {
     if (_error != null) return Material(child: Center(child: TextButton(onPressed: _load, child: Text(_error!))));
     final config = _config;
     if (config == null) return const SizedBox.shrink();
+    return ImportFilesView(config: config, state: _state, rows: _rows, selection: _selection,
+        search: _search, invoke: _channel.invokeMethod);
+  }
+}
+
+class ImportFilesView extends StatelessWidget {
+  const ImportFilesView({super.key, required this.config, required this.state, required this.rows,
+    required this.selection, required this.search, required this.invoke});
+
+  final Map config, state;
+  final List<Map> rows;
+  final Map? selection;
+  final TextEditingController search;
+  final void Function(String method, [Object? args]) invoke;
+
+  Widget _icon(String key, {Color? color}) {
+    if (config[key] != null) return ImageIcon(MemoryImage(config[key]), color: color);
+    if (key == 'folder') return Icon(Icons.folder, color: color);
+    final asset = switch (key) {
+      'book' => 'book_has',
+      'actionIcon' => config['local'] == false ? 'refresh_black_24dp' : 'folder_open',
+      _ => 'sort',
+    };
+    return ImageIcon(AssetImage('assets/navigation/$asset.png'), color: color);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final accent = Color(config['accent']);
     final onAccent = readerBrightness(accent) == Brightness.dark ? Colors.white : Colors.black;
     final text = Color(config['text']);
-    final selection = _selection;
     final revision = selection?['revision'];
     Widget row(BuildContext context, int index) {
-      final item = _rows[index];
+      final item = rows[index];
       final String? icon = item['folder'] ? 'folder' : item['book'] ? 'book' : null;
-      void send(String action) => _channel.invokeMethod(action, {'revision': revision, 'index': index});
+      void send(String action) => invoke(action, {'revision': revision, 'index': index});
       final name = Text(item['name'], maxLines: 1, overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 16));
       return MergeSemantics(child: InkWell(
@@ -91,7 +118,7 @@ class _ImportFilesState extends State<ImportFilesPanel> {
         onLongPress: item['reimport'] == true ? () => send('hold') : null,
         child: Row(children: [
           SizedBox.square(dimension: 60, child: icon != null
-            ? Center(child: ImageIcon(MemoryImage(config[icon]), color: text))
+            ? Center(child: _icon(icon, color: text))
             : Checkbox(value: item['checked'], activeColor: accent,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(2)),
                 onChanged: (_) => send('tap'))),
@@ -106,7 +133,7 @@ class _ImportFilesState extends State<ImportFilesPanel> {
                   child: Text(item['type'], maxLines: 1, overflow: TextOverflow.clip,
                     style: TextStyle(color: onAccent, height: 1.36))),
                 const SizedBox(width: 15),
-                Text(item['size'], maxLines: 1),
+                Flexible(child: Text(item['size'], maxLines: 1, overflow: TextOverflow.clip)),
                 const SizedBox(width: 15),
                 Expanded(child: Text(item['date'], maxLines: 1, overflow: TextOverflow.clip)),
               ])),
@@ -120,33 +147,33 @@ class _ImportFilesState extends State<ImportFilesPanel> {
       child: Column(children: [
         SizedBox(height: kToolbarHeight + MediaQuery.paddingOf(context).top, child: _header(config)),
         _path(config),
-        SizedBox(height: 2, child: _state['loading'] == true ? LinearProgressIndicator(color: accent) : null),
-        Expanded(child: _state['empty'] == true
+        SizedBox(height: 2, child: state['loading'] == true ? LinearProgressIndicator(color: accent) : null),
+        Expanded(child: state['empty'] == true
           ? Center(child: SingleChildScrollView(padding: const EdgeInsets.all(16),
               child: Text(config['empty'], textAlign: TextAlign.center)))
           : Scrollbar(child: ListView.builder(padding: EdgeInsets.zero, itemExtent: 60,
-          itemCount: _rows.length, itemBuilder: row))),
+          itemCount: rows.length, itemBuilder: row))),
         if (selection != null) ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .55),
-          child: SingleChildScrollView(primary: false, child: _actions(config, selection))),
+          child: SingleChildScrollView(primary: false, child: _actions(config, selection!))),
       ])));
   }
 
   Widget _header(Map config) {
     final labels = config['labels'];
-    void action(int id) => _channel.invokeMethod('item', id);
+    void action(int id) => invoke('item', id);
     return AppBar(
       titleSpacing: 0,
-      leading: BackButton(onPressed: () => _channel.invokeMethod('back')),
-      title: ReaderSearchField(config: config, controller: _search,
-        onChanged: (value) => _channel.invokeMethod('filter', value)),
+      leading: BackButton(onPressed: () => invoke('back')),
+      title: ReaderSearchField(config: config, controller: search,
+        onChanged: (value) => invoke('filter', value)),
       actions: [
-        IconButton(tooltip: config['actionLabel'], icon: ImageIcon(MemoryImage(config['actionIcon'])),
+        IconButton(tooltip: config['actionLabel'], icon: _icon('actionIcon'),
           onPressed: () => action(config['primaryAction'])),
         PopupMenuButton<int>(
-          tooltip: labels['sort'], icon: ImageIcon(MemoryImage(config['sortIcon'])), onSelected: action,
+          tooltip: labels['sort'], icon: _icon('sortIcon'), onSelected: action,
           itemBuilder: (_) => [for (final item in Map<int, String>.from(config['sortActions']).entries)
-            CheckedPopupMenuItem(value: item.key, checked: item.key == _state['sort'], child: Text(item.value))],
+            CheckedPopupMenuItem(value: item.key, checked: item.key == state['sort'], child: Text(item.value))],
         ),
         PopupMenuButton<int>(
           tooltip: labels['overflow'], onSelected: action,
@@ -158,13 +185,13 @@ class _ImportFilesState extends State<ImportFilesPanel> {
   }
 
   Widget _path(Map config) {
-    final enabled = _state['parent'] == true;
+    final enabled = state['parent'] == true;
     final color = Color(enabled ? config['accent'] : config['disabled']);
     return Padding(padding: const EdgeInsetsDirectional.only(start: 8, end: 12), child: Row(children: [
-      Expanded(child: Text(_state['path'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+      Expanded(child: Text(state['path'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 13))),
       TextButton(
-        onPressed: enabled ? () => _channel.invokeMethod('parent') : null,
+        onPressed: enabled ? () => invoke('parent') : null,
         style: TextButton.styleFrom(minimumSize: const Size(0, 43), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: EdgeInsets.zero),
         child: Container(padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -179,10 +206,10 @@ class _ImportFilesState extends State<ImportFilesPanel> {
     final revision = selection['revision'];
     return SelectionBar(config: config, selection: selection, mainLabel: labels['add'],
       menu: {if (config['local']) 0: labels['delete']},
-      send: (action) => _channel.invokeMethod(action == 'main' ? 'add' : action, {
+      send: (action) => invoke(action == 'main' ? 'add' : action, {
         'revision': revision, if (action == 'all') 'value': !selection['all'],
       }),
-      onMenu: (_, opened) => _channel.invokeMethod('delete', {'revision': opened}),
+      onMenu: (_, opened) => invoke('delete', {'revision': opened}),
     );
   }
 }

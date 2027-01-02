@@ -40,6 +40,12 @@ flowchart LR
 
 `lib/library_contents.dart` 传入书籍身份、目录版本、章节序号与网址及预期方向。`reverseToc` 在同一事务内更新 `readConfig.reverseToc`、章节、进度、书签和下载范围。正文和媒体缓存用原章节网址定位。反转后刷新网络目录时通过网址重定位，书签对应章节缺失会回滚。重新分章及文件读取须区分阅读顺序和原文件顺序。有声书只在播放队列中跳过分卷标题，持久化的章节号仍含分卷。
 
+### 备份与恢复
+
+`lib/library_backup.dart` 在恢复前读取本机选择。`restoreIgnoreConfig` 使用原版的八个键。`restoreIgnore` 保留早期 Flutter 版本的数据表索引，两种选择取并集，都不会写入便携备份。仅在当前包可访问的私有目录中读取旧版 `files/restoreIgnore.json`。
+
+`funread-app-engine/src/api/backup.rs` 生成原版 XML 的排除键。原版格式导出仍包含独立的阅读、共享排版和自选主题 JSON。导入时，Rust 在解析受忽略的阅读 JSON、写入字体或纸张文件之前跳过对应步骤。Flutter 合并未被忽略的独立偏好，保留本机阅读排版。忽略主题配置保留日夜调色板，仍允许导入自选主题。封面规则和直链上传规则单独确认。原版 ZIP 只含本地书的元数据，仍需用户重新关联原文件。
+
 ### 尚未通过的边界检查
 
 - Rust API 负责来源并发上限、精准搜索与同书多源合并。`lib/source_reader.dart` 的请求处理、`lib/library_sources.dart` 的任务调度和 `lib/library_backup.dart` 的恢复步骤仍包含业务编排，需要逐步迁入 API。`lib/library_web.dart` 仍参与分派部分局域网请求。
@@ -890,7 +896,7 @@ Rust 核心从 database/75.json 建库。详情读取按同名同作者的书架
 
 Flutter 默认路由由 `LibraryHome` 管理书架、发现、订阅和个人设置。平台文件选择器只向应用私有目录提供导入副本。Dart 通过 `Library` 调用 Rust 的具名用例，不能提交任意 SQL。文件解析与网络等待不占用数据库注册表的锁。导入、目录刷新和文章合并各自使用事务，提交后才通知页面更新。刷新目录时用章节地址保留当前阅读位置，若找不到则保留旧目录。
 
-文字页用 Flutter 排版得到行框，Rust 按可见高度决定分页。选中的书签和进度使用 UTF-16 偏移。书源和订阅共享 HTTP 读取、HTML 选择器和 JSON 路径处理，RSS 与 Atom 交由 Rust 解析。订阅内的网页使用 Flutter WebView，默认关闭 JavaScript。脚本规则、完整媒体业务和系统服务仍需迁移，Android 启动入口尚未切换。
+文字页用 Flutter 排版得到行框，Rust 按可见高度决定分页。选中的书签和进度使用 UTF-16 偏移。书源和订阅共享 HTTP 读取、HTML 选择器和 JSON 路径处理，RSS 与 Atom 交由 Rust 解析。订阅网络页面仅在文章归属匹配、来源启用且允许 JavaScript 时启用脚本。正文里的 video 和订阅视频附件可进入原生视频详情，iframe 仍由网页打开。Flutter 视频源在 ruleContent 中用 @video: 标记直链，后接规则时从详情页解析 HTTP(S) 播放地址。播放器使用 video_player，普通视频通过回环地址处理 Range 和缓存，HLS 与 DASH 清单交给系统播放器。应用不向播放器注入来源登录头或 Cookie。带资源过滤规则的来源仍使用受限加载路径。脚本规则、完整媒体业务和系统服务仍需迁移，Android 启动入口尚未切换。
 
 ## 漫画、播放与朗读
 

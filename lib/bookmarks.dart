@@ -1,12 +1,13 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'app_labels.dart';
+import 'file_manager.dart' show exportColors, pickExportFolder;
 import 'reader_theme.dart';
+import 'toc_search.dart';
 
 typedef BookmarkWrite = Future<void> Function(String, Map<String, dynamic>);
 BookmarkWrite bookmarkWriter(Library db) =>
@@ -21,26 +22,48 @@ String bookmarkFilename(Map? book, bool markdown, DateTime now) {
   return "bookmark-${String.fromCharCodes(safe.runes.take(46))}.${markdown ? 'md' : 'json'}";
 }
 
-Future<void> exportBookmarks(BuildContext context, List rows, bool markdown, {Map? book}) async {
+enum BookmarkExport {
+  json, markdown, shareJson, shareMarkdown;
+
+  bool get share => this == shareJson || this == shareMarkdown;
+  bool get md => this == markdown || this == shareMarkdown;
+}
+
+typedef ExportBookmarks = Future<void> Function(List, BookmarkExport);
+
+List<PopupMenuEntry<BookmarkExport>> bookmarkExportMenu(BuildContext context) => [
+  for (final (label, save, share) in [
+    (context.label('export', '导出'), BookmarkExport.json, BookmarkExport.shareJson),
+    (context.label('export_md', '导出(MD)'), BookmarkExport.markdown, BookmarkExport.shareMarkdown),
+  ])
+    PopupMenuItem(
+      value: save,
+      padding: EdgeInsets.zero,
+      child: Builder(builder: (popup) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPress: () => Navigator.pop(popup, share),
+        child: Container(
+          alignment: AlignmentDirectional.centerStart,
+          constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(label),
+        ),
+      )),
+    ),
+];
+
+Future<void> exportBookmarks(BuildContext context, List rows, BookmarkExport format, {Map? book}) async {
   if (!context.mounted) return;
-  final save = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => SimpleDialog(title: const Text('导出书签'), children: [
-      SimpleDialogOption(onPressed: () => Navigator.pop(dialog, true), child: const Text('保存文件')),
-      SimpleDialogOption(onPressed: () => Navigator.pop(dialog, false), child: const Text('分享')),
-    ]),
-  );
-  if (save == null || !context.mounted) return;
-  final name = bookmarkFilename(book, markdown, DateTime.now());
-  final data = utf8.encode(!markdown ? jsonEncode(rows) : book == null
+  final save = format.share ? null : await pickExportFolder(context, exportColors(context));
+  if (!context.mounted || (!format.share && save == null)) return;
+  final name = bookmarkFilename(book, format.md, DateTime.now());
+  final data = utf8.encode(!format.md ? jsonEncode(rows) : book == null
       ? bookmarkMarkdown(jsonEncode(rows)) : bookMarkdown(book['name'], book['author'] ?? '', rows));
-  final mime = markdown ? 'text/markdown' : 'application/json';
-  if (save) {
-    final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(
-      fileName: name, data: data, mimeTypesFilter: [mime],
-    ));
-    if (saved != null && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('导出成功')));
+  final mime = format.md ? 'text/markdown' : 'application/json';
+  if (save != null) {
+    await save(name, data, mime);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.label('export_success', '导出成功'))));
     }
   } else {
     await SharePlus.instance.share(ShareParams(
@@ -58,14 +81,16 @@ class BookmarksScreen extends StatefulWidget {
     required this.export,
     this.background,
     this.singleBook = false,
+    this.currentChapter = 0,
     this.query = '',
   });
   final Future<List> Function() load;
   final Future<void> Function(Map) open;
   final BookmarkWrite write;
-  final Future<void> Function(List, bool) export;
+  final ExportBookmarks export;
   final Color? background;
   final bool singleBook;
+  final int currentChapter;
   final String query;
   @override
   State<BookmarksScreen> createState() => _BookmarksScreenState();
@@ -73,6 +98,15 @@ class BookmarksScreen extends StatefulWidget {
 
 class _BookmarksScreenState extends State<BookmarksScreen> {
   late Future<List> groups = _load();
+  ScrollController? _scroll;
+  (List, String, int)? _positioned;
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
+
   Future<List> _load() async {
     final items = await widget.load();
     return widget.singleBook
@@ -95,8 +129,11 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     }
   }
 
+  double _lineHeight(double size) => 8 + (MediaQuery.textScalerOf(context).scale(size) * 1.38).ceilToDouble();
+
   Widget _entry(Map<String, dynamic> entry) {
-    Widget line(String field, double size) => Padding(
+    Widget line(String field, double size) => Container(
+      height: _lineHeight(size),
       padding: const EdgeInsets.all(4),
       child: Text(
         entry[field],
@@ -111,27 +148,49 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         builder: (_) => BookmarkEditorPanel(item: entry, write: widget.write),
       ),
     );
+    void open() => _act(() => widget.open(entry));
     return InkWell(
-      onTap: () => _act(() => widget.open(entry)),
-      onLongPress: edit,
-      child: Row(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  line('chapterName', 14),
-                  if (entry['bookText'] != '') line('bookText', 12),
-                  if (entry['content'] != '') line('content', 12),
-                ],
-              ),
-            ),
-          ),
-          IconButton(tooltip: '编辑书签', onPressed: edit, icon: const Icon(Icons.edit_outlined)),
-        ],
+      onTap: widget.singleBook ? open : edit,
+      onLongPress: widget.singleBook ? edit : open,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            line('chapterName', 14),
+            if (entry['bookText'] != '') line('bookText', 12),
+            if (entry['content'] != '') line('content', 12),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _bookList(List sections, List entries) {
+    final matches = tocSearch(widget.query);
+    final rows = entries.where((row) => matches(row['chapterName']) || matches(row['content'])).toList();
+    final base = 16 + _lineHeight(14) + 1 / MediaQuery.devicePixelRatioOf(context);
+    final line = _lineHeight(12);
+    double extent(Map row) => base + (row['bookText'] == '' ? 0 : line) + (row['content'] == '' ? 0 : line);
+    final position = (sections, widget.query, widget.currentChapter);
+    if (_positioned != position) {
+      _positioned = position;
+      final before = rows.lastIndexWhere((row) => row['chapterIndex'] < widget.currentChapter);
+      final offset = rows.take(before < 0 ? 0 : before).fold<double>(0, (sum, row) => sum + extent(row));
+      if (_scroll == null) {
+        _scroll = ScrollController(initialScrollOffset: offset, keepScrollOffset: false);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _positioned != position || !_scroll!.hasClients) return;
+          _scroll!.jumpTo(offset.clamp(0.0, _scroll!.position.maxScrollExtent));
+        });
+      }
+    }
+    return ListView.builder(
+      controller: _scroll,
+      itemCount: rows.length,
+      itemExtentBuilder: (i, _) => i < rows.length ? extent(rows[i]) : null,
+      itemBuilder: (_, i) => Column(children: [_entry(rows[i]), const ReaderDivider()]),
     );
   }
 
@@ -152,37 +211,26 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             )
           : !snapshot.hasData
           ? const Center(child: CircularProgressIndicator())
-          : rows.isEmpty
-          ? widget.singleBook ? const Center(child: Text('暂无书签')) : const SizedBox.shrink()
+          : widget.singleBook
+          ? _bookList(sections, rows)
           : CustomScrollView(
               slivers: [
-                for (final section in sections) ...[
-                  if (!widget.singleBook)
-                    PinnedHeaderSliver(
+                for (final section in sections) SliverMainAxisGroup(slivers: [
+                  PinnedHeaderSliver(
                       child: Container(
-                        color: Theme.of(context).scaffoldBackgroundColor,
+                        color: widget.background ?? Theme.of(context).scaffoldBackgroundColor,
                         height: 32,
                         alignment: Alignment.centerLeft,
                         padding: const EdgeInsets.only(left: 16),
-                        child: Text(section['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text(section['title'], maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 16, color: Theme.of(context).textButtonTheme.style?.foregroundColor?.resolve({}))),
                       ),
                     ),
                   SliverList.builder(
                     itemCount: section['entries'].length,
-                    itemBuilder: (_, i) {
-                      final Map<String, dynamic> entry = section['entries'][i];
-                      if (widget.query.isNotEmpty &&
-                          ![
-                            'chapterName',
-                            'bookText',
-                            'content',
-                          ].any((k) => entry[k].toString().contains(widget.query))) {
-                        return const SizedBox.shrink();
-                      }
-                      return Column(children: [_entry(entry), const ReaderDivider()]);
-                    },
+                    itemBuilder: (_, i) => _entry(section['entries'][i]),
                   ),
-                ],
+                ]),
               ],
             );
       if (widget.singleBook) return Material(type: MaterialType.transparency, child: content);
@@ -191,13 +239,11 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         appBar: AppBar(
           title: Text(context.label('all_bookmark', '所有书签')),
           actions: [
-            PopupMenuButton<bool>(
+            readerMenuButton<BookmarkExport>(
               tooltip: context.label('more_options', '更多选项'),
-              onSelected: (md) => _act(() => widget.export(rows, md)),
-              itemBuilder: (_) => [
-                PopupMenuItem(enabled: rows.isNotEmpty, value: false, child: const Text('导出 JSON')),
-                PopupMenuItem(enabled: rows.isNotEmpty, value: true, child: const Text('导出 Markdown')),
-              ],
+              enabled: snapshot.hasData,
+              onSelected: (format) => _act(() => widget.export(rows, format)),
+              itemBuilder: bookmarkExportMenu,
             ),
           ],
         ),
@@ -241,20 +287,19 @@ class BookmarkEditorPanelState extends State<BookmarkEditorPanel> {
 
   @override
   Widget build(BuildContext context) {
-    String label(String id) =>
-        const {"bookmark": "书签", "content": "内容", "note": "备注", "delete": "删除", "ok": "确认", "cancel": "取消"}[id]!;
     void cancel() {
       if (_saving) return;
       Navigator.pop(context);
     }
 
     final dialog = Dialog(
+      constraints: const BoxConstraints(maxWidth: double.infinity),
       insetPadding: const EdgeInsets.all(16),
       clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AppBar(title: Text(label('bookmark')), primary: false, automaticallyImplyLeading: false),
+          AppBar(title: Text(context.label('bookmark', '书签')), primary: false, automaticallyImplyLeading: false),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Align(alignment: AlignmentDirectional.centerStart, child: Text(widget.item['chapterName'])),
@@ -268,13 +313,13 @@ class BookmarkEditorPanelState extends State<BookmarkEditorPanel> {
                   TextFormField(
                     initialValue: _text,
                     maxLines: null,
-                    decoration: InputDecoration(labelText: label('content')),
+                    decoration: InputDecoration(labelText: context.label('content', '内容')),
                     onChanged: (value) => _text = value,
                   ),
                   TextFormField(
                     initialValue: _note,
                     maxLines: null,
-                    decoration: InputDecoration(labelText: label('note')),
+                    decoration: InputDecoration(labelText: context.label('note_content', '备注内容')),
                     onChanged: (value) => _note = value,
                   ),
                   if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
@@ -282,18 +327,24 @@ class BookmarkEditorPanelState extends State<BookmarkEditorPanel> {
               ),
             ),
           ),
-          Row(
-            children: [
-              if (widget.item['canDelete'] != false)
-                TextButton(onPressed: _saving ? null : () => _submit('delete'), child: Text(label('delete'))),
-              const Spacer(),
-              TextButton(onPressed: _saving ? null : cancel, child: Text(label('cancel'))),
-              TextButton(onPressed: _saving ? null : () => _submit('save'), child: Text(label('ok'))),
-            ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              children: [
+                if (widget.item['canDelete'] != false)
+                  TextButton(onPressed: _saving ? null : () => _submit('delete'), child: Text(context.label('delete', '删除')))
+                else const SizedBox.shrink(),
+                Wrap(alignment: WrapAlignment.end, children: [
+                  TextButton(onPressed: _saving ? null : cancel, child: Text(context.label('cancel', '取消'))),
+                  TextButton(onPressed: _saving ? null : () => _submit('save'), child: Text(context.label('ok', '确认'))),
+                ]),
+              ],
+            ),
           ),
         ],
       ),
     );
-    return dialog;
+    return PopScope(canPop: !_saving, child: dialog);
   }
 }

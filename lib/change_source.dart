@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_labels.dart';
+import 'book_info.dart' show bookSecondary;
 import 'reader_theme.dart';
 import 'reading_settings.dart' show ReadingText;
 import 'search_scope.dart';
@@ -18,9 +19,87 @@ typedef SourcePick = ({Map source, Map book, List<Map> chapters, String? content
 int sourceBookType(Map source) => switch (source['bookSourceType']) {
   1 => 32,
   2 => 64,
-  3 => 128,
+  3 => 128 | 8,
   _ => 8,
 };
+
+Future<SourcePick?> _preciseSource(Library db, Map row, Map previous, bool Function() active) async {
+  final author = bookAuthor(previous['author'] ?? '');
+  bool matches(Map row) => row['bookUrl'] != previous['bookUrl'] && row['name'] == previous['name'] &&
+      (row['author'] ?? '') == author;
+  final source = await db.runtimeSource(row);
+  if (!active()) return null;
+  final hits = await onlineResults(source, source['searchUrl'], key: previous['name']);
+  final hit = hits.where(matches).firstOrNull;
+  if (hit == null || !active()) return null;
+  final book = (hit['tocUrl'] ?? '').isEmpty ? await onlineDetails(source, hit) : hit;
+  if (!matches(book) || !active()) return null;
+  final chapters = await onlineDirectory(source, book);
+  return active() && chapters.isNotEmpty ? (source: source, book: book, chapters: chapters, content: null) : null;
+}
+
+class BatchSourceChange {
+  int changed = 0, skipped = 0, failed = 0;
+  bool stopped = false;
+  String? firstFailure;
+  VoidCallback? _abort;
+
+  void stop() {
+    stopped = true;
+    _abort?.call();
+  }
+
+  Future<void> run(Library db, List<Map> books, Map row, int seconds, {
+    required ValueChanged<int> progress,
+    required Future<bool> Function(Map, SourcePick) apply,
+  }) async {
+    if (!const SearchScope().accepts(row) || row['bookSourceType'] == 3 || seconds < 0 || seconds > 9999) {
+      throw const FormatException('书源或换源间隔无效');
+    }
+    for (final (index, book) in books.indexed) {
+      if (stopped) break;
+      progress(index + 1);
+      if (book['origin'] == 'loc_book' || book['origin'] == row['bookSourceUrl'] ||
+          (book['type'] as int) & 488 != sourceBookType(row)) {
+        skipped++;
+        continue;
+      }
+      try {
+        final pick = await cancellableSourceRequest(
+          () => _preciseSource(db, row, book, () => !stopped),
+          (close) {
+            _abort = close;
+            if (stopped) close();
+          },
+        );
+        _abort = null;
+        if (stopped) break;
+        if (pick == null) throw const FormatException('未找到同名同作者的书籍及目录');
+        if (await apply(book, pick)) {
+          changed++;
+        } else {
+          skipped++;
+        }
+      } catch (error) {
+        if (stopped) break;
+        failed++;
+        firstFailure ??= "《${book['name']}》 $error";
+      } finally {
+        _abort = null;
+      }
+      if (!stopped && seconds > 0 && index + 1 < books.length) {
+        final waiting = Completer<void>();
+        final timer = Timer(Duration(seconds: seconds), waiting.complete);
+        _abort = () {
+          if (!waiting.isCompleted) waiting.complete();
+        };
+        await waiting.future;
+        timer.cancel();
+        _abort = null;
+      }
+    }
+  }
+}
 
 Future<SourcePick?> automaticSource(Library db, Map previous, bool Function() active) async {
   final int kind = (previous['type'] as int) & 488;
@@ -29,24 +108,16 @@ Future<SourcePick?> automaticSource(Library db, Map previous, bool Function() ac
       s['bookSourceUrl'] != previous['origin'] && sourceBookType(s) == kind &&
       const SearchScope().accepts(s)).toList();
   final result = Completer<SourcePick?>();
+  final requests = SourceRequestGroup();
   bool running() => !result.isCompleted && active();
-  final author = bookAuthor(previous['author'] ?? '');
-  bool matches(Map row) => row['bookUrl'] != previous['bookUrl'] && row['name'] == previous['name'] &&
-      (row['author'] ?? '') == author;
   var cursor = 0;
   Future<void> worker() async {
     while (running() && cursor < rows.length) {
       final row = rows[cursor++];
       try {
-        final source = await db.runtimeSource(row);
-        if (!running()) return;
-        final hits = await onlineResults(source, source['searchUrl'], key: previous['name']);
-        final hit = hits.where(matches).firstOrNull;
-        if (hit == null || !running()) continue;
-        final book = (hit['tocUrl'] ?? '').isEmpty ? await onlineDetails(source, hit) : hit;
-        if (!matches(book) || !running()) continue;
-        final chapters = await onlineDirectory(source, book);
-        if (!running()) return;
+        final pick = await _preciseSource(db, row, previous, running);
+        if (pick == null || !running()) continue;
+        final (:source, :book, :chapters, content: _) = pick;
         var index = await db.sourceChapter(previous['durChapterIndex'] ?? 0, previous['totalChapterNum'] ?? 0,
             previous['durChapterTitle'] ?? '', chapters);
         if (!running()) return;
@@ -55,25 +126,25 @@ Future<SourcePick?> automaticSource(Library db, Map previous, bool Function() ac
         }
         if (index == chapters.length) continue;
         final chapter = chapters[index];
-        final String? next = index + 1 < chapters.length ? chapters[index + 1]['url'] : null;
+        final String next = chapters[(index + 1) % chapters.length]['url'];
         if (kind == 64) {
           await onlineMedia(source, chapter, audio: false, nextChapter: next, book: book);
         } else {
           await onlineChapterPage(source, chapter, next, book: book);
         }
-        if (running()) result.complete((source: source, book: book, chapters: chapters, content: null));
+        if (running()) result.complete(pick);
       } on Exception {
         // One broken candidate must not cancel the other enabled sources.
         continue;
       }
     }
   }
-  unawaited(Future.wait(List.generate(db.sourceWorkers(rows.length), (_) => worker())).then<void>((_) {
+  unawaited(Future.wait(List.generate(db.sourceWorkers(rows.length), (_) => requests.run(worker))).then<void>((_) {
     if (!result.isCompleted) result.complete(null);
   }, onError: (Object error, StackTrace stack) {
     if (!result.isCompleted) result.completeError(error, stack);
   }));
-  return result.future;
+  return result.future.whenComplete(requests.cancel);
 }
 
 class ChangeSourceResults extends StatefulWidget {
@@ -88,7 +159,7 @@ class ChangeSourceResults extends StatefulWidget {
   final bool reading;
   final Future<void> Function(Map) save;
   final Future<void> Function() manage;
-  final Future<void> Function(String) edit;
+  final Future<String?> Function(String) edit;
 
   @override
   State<ChangeSourceResults> createState() => _ChangeSourceState();
@@ -98,6 +169,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   final _controller = ScrollController();
   final _toc = ScrollController();
   final _filterText = TextEditingController();
+  final _filterFocus = FocusNode();
+  final _searchRequests = SourceRequestGroup();
+  final _selectionRequests = SourceRequestGroup();
   late final _options = {...widget.settings};
   final _sources = <String, Map>{};
   final _items = <String, Map>{};
@@ -110,7 +184,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   String? _error;
   String _query = '', _last = '';
   int _generation = 0, _done = 0, _total = 0;
-  bool _filtering = false, _loading = true, _choosing = false;
+  bool _filtering = false, _loading = true, _choosing = false, _confirming = false;
+  // Turning off loading leaves counts on the current Android rows until the next query.
+  late bool _showWords = _words;
   Library get db => widget.library;
   String get _name => widget.book['name'];
   String get _author => bookAuthor(widget.book['author'] ?? '');
@@ -128,20 +204,30 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
 
   @override
   void dispose() {
-    _generation++;
+    _cancelSearch();
+    _selectionRequests.cancel();
     _controller.dispose();
     _toc.dispose();
     _filterText.dispose();
+    _filterFocus.dispose();
     super.dispose();
   }
 
   bool _active(int id) => mounted && id == _generation;
+
+  int _cancelSearch() {
+    _generation++;
+    _searchRequests.cancel();
+    return _generation;
+  }
+
   bool _inGroup(Map source) => _group.isEmpty || sourceGroups(source).contains(_group);
   bool _matches(Map row) => row['name'] == _name &&
       (_options['checkAuthor'] != true || bookAuthor(row['author'] ?? '').contains(_author));
 
   Future<void> _load({String? refresh, bool searchIfEmpty = true}) async {
-    final id = ++_generation;
+    final id = _cancelSearch();
+    _showWords = _words;
     setState(() {
       _loading = true;
       _error = null;
@@ -156,6 +242,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       _refreshing.clear();
       _cachedChapters = 0;
       for (final source in sources.where((row) => row['enabled'] == 1)) {
+        // An unsaved detail can change to a file source. Replacing a shelf book needs a directory.
+        if (source['bookSourceType'] == 3 && (widget.reading || widget.book['lastCheckTime'] != null)) continue;
         if (!_single || (source['bookSourceType'] ?? 0) == 0) _sources[source['bookSourceUrl']] = source;
       }
       _groups = orderedSourceGroups(_sources.values);
@@ -239,7 +327,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       if (score != 0) return score;
       final site = weight(b).compareTo(weight(a));
       if (site != 0) return site;
-      if (_words) {
+      if (_showWords) {
         final int first = a['chapterWordCount'] ?? -1, second = b['chapterWordCount'] ?? -1;
         if ((first > 1000) != (second > 1000)) return first > 1000 ? -1 : 1;
         final chapter = index(b).compareTo(index(a));
@@ -277,27 +365,32 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     _directories[key] = (source: source, book: book, chapters: chapters, content: null);
   }
 
-  Future<Map> _enrich(int id, Map source, Map row) async {
+  Future<Map> _enrich(bool Function() active, Map source, Map row) async {
     final book = await _bookInfo(source, row);
-    if (!_active(id) || (!_words && _options['loadToc'] != true)) return book;
+    if (source['bookSourceType'] == 3) return book;
+    if (!active() || (!_words && _options['loadToc'] != true)) return book;
     final chapters = await onlineDirectory(source, book);
-    if (!_active(id)) return book;
+    if (!active()) return book;
     _remember(source, book, chapters);
     book['latestChapterTitle'] = chapters.last['title'];
     if (!_words || (source['bookSourceType'] ?? 0) != 0) return book;
     final i = await _chapterIndex(chapters);
-    if (!_active(id)) return book;
+    if (!active()) return book;
     final String title = chapters[i]['title'].trim();
     final heading = '[${i + 1}] ${title.length > 20 ? '${title.substring(0, 20)}…' : title}';
     final watch = Stopwatch()..start();
     try {
-      final text = await onlineChapter(source, chapters[i], i + 1 < chapters.length ? chapters[i + 1]['url'] : null, book: book);
-      final filtered = await db.filteredChapter(widget.book, chapters[i], text);
-      final paragraphs = filtered.text.substring(filtered.titleOffset ?? 0).split('\n')
-          .map((line) => line.trim()).where((line) => line.isNotEmpty);
-      final rendered = await ReadingText.create(paragraphs.join('\n'), widget.style);
-      book['chapterWordCount'] = rendered.text.length;
-      book['chapterWordCountText'] = '$heading\n字数：${rendered.text.length}';
+      final next = chapters.elementAtOrNull(i + 1)?['url'];
+      final text = await onlineChapter(source, chapters[i], next, book: book);
+      if (!active()) return book;
+      final filtered = await db.filteredChapter(widget.book, chapters[i], text, converter: widget.style['converter'] ?? 0);
+      if (!active()) return book;
+      final shown = await ReadingText.fromChapter(filtered, {
+        'converter': widget.style['converter'], 'indent': widget.style['indent'] ?? 2,
+      });
+      final count = shown.text.length;
+      book['chapterWordCount'] = count;
+      book['chapterWordCountText'] = '$heading\n字数：$count';
     } catch (error) {
       book['chapterWordCount'] = -1;
       book['chapterWordCountText'] = '$heading\n获取字数失败：${_reason(error)}';
@@ -307,7 +400,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   }
 
   Future<void> _search({String? only, bool refreshList = false, bool missingWords = false}) async {
-    final id = ++_generation;
+    final id = _cancelSearch();
+    _showWords = _words;
     final previous = <String, List<Map>>{};
     if (refreshList) {
       for (final row in _rows) {
@@ -321,10 +415,16 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final origins = _sources.keys.where((origin) =>
         (only == null || only == origin) && _inGroup(_sources[origin]!) &&
         (refreshList ? previous.containsKey(origin) : const SearchScope().accepts(_sources[origin]!))).toList();
+    final stale = <Map>[];
     _refreshing.clear();
     for (final row in _rows) {
       if ((only == null || only == row['origin']) && (!missingWords || row['chapterWordCountText'] == null)) {
-        _refreshing.add(row['bookUrl']);
+        if (refreshList) {
+          _refreshing.add(row['bookUrl']);
+        } else {
+          _items.remove(row['bookUrl']);
+          stale.add(row);
+        }
       }
     }
     _loading = true;
@@ -333,42 +433,58 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     _total = origins.length;
     _last = '';
     _update();
+    // A full search forgets the visible candidates even when the user stops it.
+    // Refreshing details and re-searching a single edited source keep the cache.
+    if (only == null && stale.isNotEmpty) {
+      try {
+        await db.clearCandidates(stale);
+      } catch (error) {
+        if (_active(id)) {
+          for (final row in stale) {
+            _items[row['bookUrl']] = row;
+          }
+          _error = '$error';
+          _finish();
+        }
+        return;
+      }
+      if (!_active(id)) return;
+    }
     var cursor = 0;
     Future<void> worker() async {
       while (_active(id) && cursor < origins.length) {
         final origin = origins[cursor++];
         final raw = _sources[origin];
         if (raw == null) continue;
+        // A timed-out parser may finish after this worker moves to the next source.
+        var searching = true;
+        bool active() => searching && _active(id) && _sources.containsKey(origin);
         try {
+          final started = DateTime.now().millisecondsSinceEpoch;
           final source = await db.runtimeSource(raw);
-          if (!_active(id)) return;
-          if (!_sources.containsKey(origin)) continue;
-          final results = previous[origin] ?? await onlineResults(source, source['searchUrl'], key: _name);
-          final rows = <Map>[];
-          for (final row in results.where((r) => r['name'] == _name)) {
-            if (!_active(id)) return;
-            final detail = refreshList || _words || _options['loadInfo'] == true || _options['loadToc'] == true;
-            final data = detail && _matches(row) ? await _enrich(id, source, row) : row;
-            if (data['name'] == _name) rows.add(data);
-          }
-          if (!_active(id)) return;
-          if (refreshList) {
-            final selected = previous[origin]!.map((row) => row['bookUrl']).toSet();
-            rows.addAll(_items.values.where((r) => r['origin'] == origin && !selected.contains(r['bookUrl'])));
-          }
-          await db.cacheCandidates(raw, _name, rows);
-          if (!_active(id)) return;
-          if (!_sources.containsKey(origin)) continue;
-          _items.removeWhere((_, row) => row['origin'] == origin);
-          for (final row in rows) {
+          if (!active()) continue;
+          final rows = await _searchRequests.run(() async {
+            final results = previous[origin] ?? await onlineResults(source, source['searchUrl'], key: _name);
+            final matches = <Map>[];
+            for (final row in results.where(_matches)) {
+              if (!active()) break;
+              final detail = refreshList || _words || _options['loadInfo'] == true || _options['loadToc'] == true;
+              final data = detail ? await _enrich(active, source, row) : row;
+              if (_matches(data)) matches.add(data);
+            }
+            return matches;
+          }, timeout: const Duration(minutes: 1));
+          if (!active()) continue;
+          final saved = await db.updateCandidates(raw, _name, started, rows);
+          if (!active()) continue;
+          for (final row in saved) {
             _items[row['bookUrl']] = row;
           }
         } catch (error) {
-          if (!_active(id)) return;
-          if (!_sources.containsKey(origin)) continue;
+          if (!active()) continue;
           _error = "${raw['bookSourceName']}  ${_reason(error)}";
-          if (!refreshList) _items.removeWhere((_, row) => row['origin'] == origin);
         } finally {
+          searching = false;
           if (_active(id)) {
             _refreshing.removeWhere((url) => _items[url] == null || _items[url]?['origin'] == origin);
             _last = raw['bookSourceName'];
@@ -389,17 +505,30 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         _rows.isNotEmpty || _choosing || _pick != null || only != null) {
       return;
     }
-    final all = await showDialog<bool>(context: context, builder: (dialog) => readerAlert(
-      widget.colors, '搜索结果为空', Text('$_group分组搜索结果为空,是否切换到全部分组'), [
-        TextButton(onPressed: () => Navigator.pop(dialog), child: Text(_single ? context.label('no', '否') : context.label('dialog_cancel', '取消'))),
-        TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(_single ? context.label('yes', '是') : context.label('dialog_confirm', '确定'))),
-      ],
-    ));
-    if (_active(id) && all == true && await _saveOption('group', '')) await _search();
+    final all = await _confirm('搜索结果为空', '$_group分组搜索结果为空,是否切换到全部分组', yesNo: _single);
+    if (_active(id) && all && await _saveOption('group', '')) await _search();
+  }
+
+  // The picker already dims the screen. A second prompt only dims the picker.
+  Future<bool> _confirm(String title, String message, {bool yesNo = false}) async {
+    if (_confirming) return false;
+    setState(() => _confirming = true);
+    try {
+      return await showDialog<bool>(context: context, barrierColor: Colors.transparent,
+        builder: (dialog) => readerAlert(widget.colors, title, Text(message), [
+          TextButton(onPressed: () => Navigator.pop(dialog),
+            child: Text(yesNo ? context.label('no', '否') : context.label('dialog_cancel', '取消'))),
+          TextButton(onPressed: () => Navigator.pop(dialog, true),
+            child: Text(yesNo ? context.label('yes', '是') : context.label('dialog_confirm', '确定'))),
+        ]),
+      ) == true;
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
   }
 
   void _stop() {
-    _generation++;
+    _cancelSearch();
     _finish();
   }
 
@@ -423,12 +552,15 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       return;
     }
     if (!await _saveOption(key, group ?? (_options[key] != true))) return;
+    if (key == 'loadWords') {
+      if (_words) await _search(refreshList: true, missingWords: true);
+      return;
+    }
+    if (key == 'group' || key == 'checkAuthor') _showWords = _words;
     _update();
     if (key == 'group') {
       _stop();
       if (_rows.isEmpty) await _search();
-    } else if (key == 'loadWords' && _words) {
-      await _search(refreshList: true, missingWords: true);
     }
   }
 
@@ -444,15 +576,18 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       'close': context.label('close', '关闭'),
     };
     final box = context.findRenderObject() as RenderBox;
+    PopupMenuItem<String> toggle(String key, String title, bool checked, {bool radio = false}) =>
+        readerMenuOption(_text, key, title, checked: checked, radio: radio,
+          checkColor: checked && !radio ? _accent : null);
     final choice = await readerToolbarMenu<String>(
       context: context,
-      anchor: box.localToGlobal(Offset(box.size.width, kToolbarHeight / 2)),
+      anchor: Offset(groups ? MediaQuery.sizeOf(context).width : box.localToGlobal(Offset(box.size.width, 0)).dx,
+          box.localToGlobal(const Offset(0, kToolbarHeight / 2)).dy),
       items: groups ? [
         PopupMenuItem(enabled: false, child: Text(context.label('group', '分组'),
-            style: TextStyle(fontSize: 14, color: Color(widget.colors['secondary'] ?? widget.colors['summary'])))),
+            style: TextStyle(fontSize: 14, color: bookSecondary(widget.colors)))),
         for (final name in ['', ..._groups])
-          readerMenuOption(_text, name, name.isEmpty ? context.label('all_source', '全部书源') : name,
-              checked: _group == name, radio: true, checkColor: _group == name ? _text : _text.withValues(alpha: .65)),
+          toggle(name, name.isEmpty ? context.label('all_source', '全部书源') : name, _group == name, radio: true),
       ] : [
         for (final entry in labels.entries)
           if (entry.key == 'group')
@@ -460,10 +595,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
               Expanded(child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis)),
               Icon(Icons.arrow_right, color: _text.withValues(alpha: .65)),
             ]))
-          else readerMenuOption(_text, entry.key, entry.value,
-              checked: ['checkAuthor', 'loadWords', 'loadInfo', 'loadToc'].contains(entry.key)
-                  ? _options[entry.key] == true : null,
-              checkColor: _options[entry.key] == true ? _accent : _text.withValues(alpha: .65)),
+          else if (const {'checkAuthor', 'loadWords', 'loadInfo', 'loadToc'}.contains(entry.key))
+            toggle(entry.key, entry.value, _options[entry.key] == true)
+          else readerMenuOption(_text, entry.key, entry.value),
       ],
     );
     if (!mounted || choice == null) return;
@@ -495,14 +629,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     try {
       final removedCurrent = action == '删除' && row['bookUrl'] == widget.book['bookUrl'];
       if (action == '删除') {
-        final ok = await showDialog<bool>(context: context, barrierColor: const Color(0x99000000), builder: (dialog) => readerAlert(
-          widget.colors, context.label('draw', '提醒'),
-          Text("${context.label('sure_del', '是否确认删除？')}\n${row['originName']}"), [
-            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('no', '否'))),
-            TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
-          ],
-        ));
-        if (!mounted || ok != true) return;
+        final ok = await _confirm(context.label('draw', '提醒'),
+            "${context.label('sure_del', '是否确认删除？')}\n${row['originName']}", yesNo: true);
+        if (!mounted || !ok) return;
       }
       if (action == '置顶' || action == '置底') {
         await db.changeSources(false, [raw], action);
@@ -515,13 +644,13 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       }
       final String origin = row['origin'];
       if (action == '编辑') {
-        await widget.edit(origin);
+        final saved = await widget.edit(origin);
         if (!mounted) return;
-        if (!_single) {
-          final edited = await db.source(false, origin);
-          if (edited['lastUpdateTime'] == raw['lastUpdateTime']) return;
+        if (!_single && saved == null) {
+          final edited = await db.findSource(false, origin);
+          if (edited != null && edited['lastUpdateTime'] == raw['lastUpdateTime']) return;
         }
-        if (mounted) await _load(refresh: origin, searchIfEmpty: false);
+        if (mounted) await _load(refresh: saved ?? origin, searchIfEmpty: false);
         return;
       }
       await db.changeSources(false, [raw], action);
@@ -562,7 +691,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
 
   Future<Map> _bookInfo(Map source, Map row) async {
     final book = _withVariable(row);
-    if ((book['tocUrl'] ?? '').isNotEmpty) return book;
+    if ((book['tocUrl'] ?? '').isNotEmpty && source['bookSourceType'] != 3) return book;
     return onlineDetails(source, book);
   }
 
@@ -574,7 +703,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     final book = await _bookInfo(source, row);
     if (!active()) return null;
     if (!_matches(book)) throw const FormatException('书籍信息已变更，请刷新换源列表');
-    final entries = await onlineDirectory(source, book);
+    final entries = source['bookSourceType'] == 3 ? <Map>[] : await onlineDirectory(source, book);
     return (source: source, book: book, chapters: entries, content: null);
   }
 
@@ -585,15 +714,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     try {
       final int current = widget.book['type'] ?? deletedType ?? sourceBookType(_sources[widget.book['origin']] ?? const {});
       if (row != null && !_single && (current & 488) != sourceBookType(_sources[row['origin']]!)) {
-        final change = await showDialog<bool>(
-          context: context, barrierColor: const Color(0x99000000),
-          builder: (dialog) => readerAlert(widget.colors, context.label('book_type_different', '书籍类型不一样'),
-            Text(context.label('soure_change_source', '是否确认换源')), [
-              TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('dialog_cancel', '取消'))),
-              TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('dialog_confirm', '确定'))),
-            ]),
-        );
-        if (!active() || change != true) return;
+        final change = await _confirm(context.label('book_type_different', '书籍类型不一样'),
+            context.label('soure_change_source', '是否确认换源'));
+        if (!active() || !change) return;
       }
       setState(() => _choosing = true);
       for (final candidate in row == null ? _rows : [row]) {
@@ -603,7 +726,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
         }
         final SourcePick? selection;
         try {
-          selection = await _directory(candidate, active);
+          selection = await _selectionRequests.run(() => _directory(candidate, active));
         } on Exception {
           if (row != null) rethrow;
           if (!active()) return;
@@ -639,6 +762,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
 
   void _cancelSelection() {
     ++_selection;
+    _selectionRequests.cancel();
     setState(() {
       _choosing = false;
       _pick = null;
@@ -651,8 +775,10 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     setState(() => _choosing = true);
     try {
       final entries = choice.chapters;
-      final next = index + 1 < entries.length ? entries[index + 1]['url'] as String : null;
-      final text = await onlineChapter(choice.source, entries[index], next, book: choice.book);
+      final String next = entries[(index + 1) % entries.length]['url'];
+      final text = await _selectionRequests.run(
+        () => onlineChapter(choice.source, entries[index], next, book: choice.book),
+      );
       if (!mounted || id != _selection) return;
       if (text.trim().isEmpty) throw const FormatException('未找到正文');
       Navigator.pop<SourcePick>(context, (
@@ -690,8 +816,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   );
 
   double _height(Map row) {
-    final lines = 2 + (_words && (row['respondTime'] ?? -1) >= 0 ? 1 : 0)
-        + (_words && (row['chapterWordCountText'] ?? '').isNotEmpty ? 2 : 0);
+    final lines = 2 + (_showWords && (row['respondTime'] ?? -1) >= 0 ? 1 : 0)
+        + (_showWords && (row['chapterWordCountText'] ?? '').isNotEmpty ? 2 : 0);
     final line = (MediaQuery.textScalerOf(context).scale(14) * 20 / 14).roundToDouble();
     return (lines > 2 ? 26 : 20) + math.max(40.0, lines * line) + 1 / MediaQuery.devicePixelRatioOf(context);
   }
@@ -714,6 +840,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   }
 
   void _filter(String text) {
+    _showWords = _words;
     _query = text.trim().toLowerCase();
     _update();
   }
@@ -724,54 +851,62 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
     } else {
       _filterText.clear();
       _filter('');
+      _filterFocus.requestFocus();
     }
   }
 
   Widget _toolbar() {
     final primary = Color(widget.colors['primary']);
     final color = readerBrightness(primary) == Brightness.light ? Colors.black87 : Colors.white;
+    final secondary = color.withValues(alpha: .7);
     final search = context.label('search', '搜索');
+    final subtitle = !_single && _author.isNotEmpty;
     Widget title(String text, double size) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: color, fontSize: size, fontWeight: size == 20 ? FontWeight.w500 : FontWeight.normal));
-    return Material(color: primary, elevation: 5, shadowColor: Colors.black54,
+      style: TextStyle(color: size == 20 ? color : secondary, fontSize: size, letterSpacing: 0,
+        height: 1.5, fontWeight: size == 20 ? FontWeight.w500 : FontWeight.normal));
+    return Material(color: primary, elevation: 5, shadowColor: Colors.black26,
       child: SizedBox(height: kToolbarHeight, child: Row(children: [
         if (_filtering) ...[
           const SizedBox(width: 24),
-          Expanded(child: TextField(
-            controller: _filterText, autofocus: true, textInputAction: TextInputAction.search,
-            style: TextStyle(color: color, fontSize: 18),
-            decoration: InputDecoration(
-              hint: Align(alignment: AlignmentDirectional.centerStart,
-                child: ImageIcon(const AssetImage('assets/navigation/search.png'),
-                  size: 20, color: color.withValues(alpha: .25))),
-              contentPadding: const EdgeInsetsDirectional.only(start: 12),
-              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: color.withValues(alpha: .12))),
-              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: color.withValues(alpha: .25))),
-            ),
-            onChanged: _filter,
-          )),
-          IconButton(tooltip: context.label('abc_searchview_description_clear', '清除查询'),
-              icon: Icon(Icons.close, color: color.withValues(alpha: _filterText.text.isEmpty ? .25 : 1)),
-              onPressed: _clearFilter),
-          const SizedBox(width: 4),
+          Expanded(child: Container(height: 48,
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: color.withValues(alpha: .12)))),
+            child: Row(children: [
+              const SizedBox(width: 8),
+              Expanded(child: TextField(
+                controller: _filterText, focusNode: _filterFocus, autofocus: true, textInputAction: TextInputAction.search,
+                cursorColor: color, style: TextStyle(color: color, fontSize: 18, height: 1.5, letterSpacing: 0),
+                decoration: InputDecoration(isCollapsed: true, border: InputBorder.none,
+                  hint: Align(alignment: AlignmentDirectional.centerStart, heightFactor: 1,
+                    child: Padding(padding: const EdgeInsetsDirectional.only(start: 4),
+                      child: Icon(Icons.search, size: 22, color: color.withValues(alpha: .25))))),
+                onChanged: _filter,
+              )),
+              SizedBox(width: 40, child: IconButton(tooltip: context.label('abc_searchview_description_clear', '清除查询'),
+                icon: Icon(Icons.close, color: color.withValues(alpha: _filterText.text.isEmpty ? .25 : 1)),
+                onPressed: _clearFilter)),
+            ]))),
+          const SizedBox(width: 8),
         ] else ...[
           if (!_single) ...[
             SizedBox(width: 56, child: BackButton(color: color, onPressed: () => Navigator.pop(context))),
             const SizedBox(width: 4),
           ] else const SizedBox(width: 16),
-          Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              title(widget.chapter?['title'] ?? _name, 20),
-              if (!_single && _author.isNotEmpty) title(_author, 14),
-            ])),
-          IconButton(tooltip: search, icon: ImageIcon(const AssetImage('assets/navigation/search.png'), color: color),
+          Expanded(child: Transform.translate(
+            // AppCompat's stacked title starts 4 dp below the toolbar's edge.
+            offset: Offset(0, subtitle ? 3 : 0),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Flexible(flex: 5, child: title(widget.chapter?['title'] ?? _name, 20)),
+              if (subtitle) Flexible(flex: 4, child: title(_author, 16)),
+            ]))),
+          IconButton(tooltip: search, icon: Icon(Icons.search, color: secondary),
               onPressed: () => setState(() => _filtering = true)),
           IconButton(tooltip: _loading ? context.label('stop', '停止') : context.label('refresh', '刷新'),
               icon: _loading ? Icon(Icons.stop, color: color)
                   : ImageIcon(const AssetImage('assets/navigation/refresh_black_24dp.png'), color: color),
               onPressed: _loading ? _stop : () => _search()),
-          SizedBox(width: 40, child: IconButton(tooltip: context.label('more_options', '更多'),
-              icon: Icon(Icons.more_vert, color: color), onPressed: () => _optionsMenu())),
+          SizedBox(width: 40, child: Padding(padding: const EdgeInsets.only(right: 4),
+            child: IconButton(tooltip: context.label('more_options', '更多'),
+                icon: Icon(Icons.more_vert, color: secondary), onPressed: () => _optionsMenu()))),
         ],
       ])));
   }
@@ -780,8 +915,10 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   Widget build(BuildContext context) {
     final background = Color(widget.colors['background']);
     final String progress = _total == 0 || _single ? widget.book['originName'] ?? ''
-        : '结果 ${_rows.length}, 当前进度 $_done / $_total: $_last';
-    final caption = TextStyle(color: _text, fontSize: 12);
+        : context.label('change_source_progress', r'结果 %1$d, 当前进度 %2$d / %3$d: %4$s')
+            .replaceFirst(r'%1$d', '${_rows.length}').replaceFirst(r'%2$d', '$_done')
+            .replaceFirst(r'%3$d', '$_total').replaceFirst(r'%4$s', _last);
+    final caption = TextStyle(color: _text, fontSize: 12, letterSpacing: 0);
     Widget arrow(String label, IconData icon, String target) => SizedBox.square(dimension: 36,
       child: IconButton(padding: EdgeInsets.zero, tooltip: label,
         icon: Icon(icon, color: _text, size: 36), onPressed: () => _scroll(target)));
@@ -829,8 +966,8 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
                   if (_choosing) Center(child: RotatingArcs(_accent)),
                 ])),
               ]))),
-          if (!_single && _choosing) Positioned.fill(child: AbsorbPointer(child: ColoredBox(
-            color: const Color(0x99000000), child: Center(child: Material(color: background, elevation: 8,
+          if (_confirming || !_single && _choosing) Positioned.fill(child: AbsorbPointer(child: ColoredBox(
+            color: const Color(0x99000000), child: _confirming ? null : Center(child: Material(color: background, elevation: 8,
               child: waitMessage(context, context.label('load_toc', '加载目录'), _text, _accent)))))),
         ]),
       ),
@@ -840,19 +977,16 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
   Widget _item(BuildContext context, Map row) {
     final score = _score(row);
     final current = row['bookUrl'] == widget.book['bookUrl'];
-    final secondary = switch (widget.colors['secondary']) {
-      0xff737373 => const Color(0xa6000000),
-      0xffbdbdbd => const Color(0xb3ffffff),
-      _ => Color(widget.colors['secondary'] ?? widget.colors['summary']),
-    };
+    final secondary = bookSecondary(widget.colors);
     Widget line(String text, {bool primary = false, int lines = 1}) => Text(text,
       maxLines: lines, softWrap: false, overflow: TextOverflow.ellipsis,
       style: TextStyle(color: primary ? _text : secondary, fontSize: 14, height: 20 / 14, letterSpacing: 0));
     Widget rate(int value, String label, int light, int active) => Expanded(child: Semantics(
       key: ValueKey((row['bookUrl'], value)), container: true, button: true, selected: score == value, label: label,
       child: InkWell(onTap: () => _vote(row, value),
-        child: Center(child: Transform.flip(flipY: value < 0, child: Image.asset('assets/navigation/praise.png',
-          color: Color(score == 0 ? light : active), width: 20, height: score == 0 ? 15 : 20)))),
+        child: Padding(padding: const EdgeInsets.all(5), child: Center(
+          child: Transform.flip(flipY: value < 0, child: Image.asset('assets/navigation/praise.png',
+            color: Color(score == 0 ? light : active), width: 20, height: 20, fit: BoxFit.contain))))),
     ));
     final String latest = row['latestChapterTitle'] ?? '';
     return InkWell(
@@ -860,7 +994,7 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
       onLongPress: () => _menu(context, row),
       child: Column(children: [
         Expanded(child: Row(children: [
-          SizedBox(width: 30, child: Padding(padding: const EdgeInsets.symmetric(vertical: 5),
+          SizedBox(width: 30, child: Padding(padding: EdgeInsets.only(top: score >= 0 ? 5 : 0, bottom: score <= 0 ? 5 : 0),
             child: Column(children: [
               if (score >= 0) rate(1, context.label('like_source', '赞'), 0xffffcdd2, 0xffff5252),
               if (score <= 0) rate(-1, context.label('not_like_source', '踩'), 0xffbbdefb, 0xff448aff),
@@ -874,9 +1008,9 @@ class _ChangeSourceState extends State<ChangeSourceResults> {
               ]),
               const SizedBox(height: 2),
               line(latest.isEmpty ? '无最新章节' : latest),
-              if (_words) const SizedBox(height: 2),
-              if (_words && (row['chapterWordCountText'] ?? '').isNotEmpty) line(row['chapterWordCountText'], lines: 2),
-              if (_words && (row['respondTime'] ?? -1) >= 0) line("响应时间：${row['respondTime']} ms"),
+              if (_showWords) const SizedBox(height: 2),
+              if (_showWords && (row['chapterWordCountText'] ?? '').isNotEmpty) line(row['chapterWordCountText'], lines: 2),
+              if (_showWords && (row['respondTime'] ?? -1) >= 0) line("响应时间：${row['respondTime']} ms"),
             ])),
           SizedBox(width: 40, child: current ? Center(child: Icon(Icons.check, size: 24, color: _text)) : null),
         ])),

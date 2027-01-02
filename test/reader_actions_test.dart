@@ -37,6 +37,12 @@ void main() {
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
     expect(find.text('朗读'), findsNothing);
+    final expandedBounds = tester.getRect(card.first);
+    expect(tester.getTopLeft(find.byIcon(Icons.arrow_back)).dx, expandedBounds.left + 5);
+    for (final label in ['搜索', '浏览器', '分享']) {
+      expect(tester.getTopLeft(find.text(label).first).dx, expandedBounds.left + 10);
+    }
+    expect(tester.getTopLeft(find.text('浏览器')).dy - tester.getTopLeft(find.text('搜索')).dy, 32);
     await tester.tap(find.text('分享').last);
     await tester.pumpAndSettle();
     expect(calls, contains(equals([1, 'choose', 8])));

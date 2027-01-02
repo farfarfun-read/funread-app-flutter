@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'reader_theme.dart';
+
 class MainNavigation extends StatefulWidget {
   const MainNavigation({
     super.key,
     required this.pages,
     required this.tabs,
     required this.controller,
-    required this.home,
+    required this.reselect,
     required this.accent,
     this.background,
     this.wallpaper,
@@ -20,7 +22,8 @@ class MainNavigation extends StatefulWidget {
   final Color accent;
   final Color? background;
   final Widget? wallpaper;
-  final VoidCallback home, up;
+  final ValueChanged<int> reselect;
+  final VoidCallback up;
   final bool inFolder, loading;
 
   @override
@@ -73,15 +76,14 @@ class _MainNavigationState extends State<MainNavigation> {
             Expanded(child: Semantics(
               selected: index == selected, button: true, label: tab.label,
               child: InkResponse(
-                onTap: () {
-                  if (index == 0 && selected == 0) widget.home();
-                  widget.controller.jumpToPage(index);
-                },
-                child: Center(child: IconTheme(
-                  data: IconThemeData(size: 24,
-                    color: index == selected ? widget.accent : Theme.of(context).colorScheme.onSurface.withValues(alpha: .54)),
+                onTap: index == selected ? null : () => widget.controller.jumpToPage(index),
+                onDoubleTap: index == selected ? () => widget.reselect(index) : null,
+                child: Center(child: readerPixelAlign(IconTheme(
+                  data: IconThemeData(size: 24, color: index == selected ? widget.accent
+                      : (widget.background ?? Theme.of(context).canvasColor).computeLuminance() >= .5
+                          ? Colors.black54 : Colors.white70),
                   child: index == selected ? tab.activeIcon : tab.icon,
-                )),
+                ))),
               ),
             )),
         ]))),

@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 Widget sourceButtons(BuildContext context, double width, List kinds, Color text,
   void Function(Map item) onTap, {Color? loginColor, Color? pressed}) {
   final login = loginColor != null;
+  final night = Theme.of(context).brightness == Brightness.dark;
+  final background = loginColor ?? Color(night ? 0x634d4d4d : 0x63acacac);
+  final highlight = pressed ?? Color(night ? 0x63686868 : 0x63858585);
   final style = TextStyle(inherit: false, fontSize: 14, color: text, letterSpacing: 0,
-    height: login ? 19 / 14 : null);
-  final radius = BorderRadius.circular(login ? 16 : 6);
+    height: login ? 19 / 14 : 22 / 14);
+  final radius = BorderRadius.circular(16);
   final rows = <Widget>[];
   final line = <({Map kind, double width, double grow})>[];
   var used = 0.0;
@@ -23,9 +26,9 @@ Widget sourceButtons(BuildContext context, double width, List kinds, Color text,
           child: Padding(
             padding: const EdgeInsets.all(3),
             child: Material(
-              color: loginColor ?? const Color(0x10000000), borderRadius: radius,
+              color: background, borderRadius: radius,
               child: InkWell(
-                borderRadius: radius, highlightColor: pressed,
+                borderRadius: radius, highlightColor: highlight,
                 onTap: login || (item.kind['url'] as String?)?.trim().isNotEmpty == true
                     ? () => onTap(item.kind) : null,
                 child: Padding(

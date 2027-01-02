@@ -1,11 +1,207 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app/api.dart' show Library;
+import 'package:funread_app/library_backup.dart' show editBackupPassword;
+import 'package:funread_app/library_sources.dart' show OnlineSearch;
+import 'package:funread_app/main.dart';
+import 'package:funread_app/number_picker.dart';
 import 'package:funread_app/settings.dart';
 
 import 'cover_fixture.dart';
 
 void main() {
+  testWidgets('首开密码输入框按原版独立缩进，说明与操作按钮在窄屏各自留白', (tester) async {
+    const colors = {'primary': 0xff2435c8, 'background': 0xfff6f7fb, 'text': 0xff212121, 'accent': 0xff105ffa};
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () => editBackupPassword(context, colors, firstOpen: true),
+      child: const Text('设置'),
+    )))));
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    final summary = tester.getRect(find.textContaining('本地密码用来'));
+    final input = tester.getRect(find.byType(TextField));
+    expect(summary.left, 24);
+    expect(summary.right, 296);
+    expect(input.left, 20);
+    expect(input.right, 300);
+    expect(input.top - summary.bottom, 9);
+    expect(tester.getTopLeft(find.text('取消')).dy, greaterThan(input.bottom));
+    final label = tester.widget<RichText>(find.descendant(of: find.text('取消'), matching: find.byType(RichText)));
+    expect(label.text.style?.letterSpacing, 0);
+    expect(label.text.style?.color, const Color(0xff105ffa));
+    expect(find.text('清除密码'), findsNothing);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+  });
+
+  Future<void> waitFor(WidgetTester tester, bool Function() ready) async {
+    for (var n = 0; n < 300 && !ready(); n++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(ready(), isTrue, reason: tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).join(' '));
+    await tester.pumpAndSettle();
+  }
+
+  Future<File> launch(WidgetTester tester, [Map options = const {}, String? missingTitle]) async {
+    final folder = Directory.systemTemp.createTempSync('funread-settings-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final prefs = File('${folder.path}/preferences.json')..writeAsStringSync(jsonEncode({
+      'privacy': true, 'defaultFeeds': true, 'defaultToc': true, 'defaultDict': true,
+      'language': 'zh', 'defaultHomePage': 'my', 'barElevation': 9, ...options,
+    }));
+    if (missingTitle != null) {
+      await tester.runAsync(() async {
+        final dir = await Directory('${folder.path}/databases').create();
+        final db = await Library.open(dir.path, 'zh_CN');
+        try {
+          await db.elapsed(missingTitle, 1000, 61000);
+        } finally {
+          await db.close();
+        }
+      });
+    }
+    const provider = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(provider, (_) async => folder.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(provider, null));
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    // Cached futures from a previous test belong to its fake async zone.
+    rootBundle.evict('assets/strings/zh.json');
+    rootBundle.evict('android/app/src/main/assets/defaultData/readConfig.json');
+    rootBundle.evict('android/app/src/main/assets/defaultData/httpTTS.json');
+    await tester.pumpWidget(const FunRead());
+    final profile = find.byKey(const PageStorageKey('profile'));
+    await waitFor(tester, () => profile.evaluate().isNotEmpty);
+    expect(jsonDecode(prefs.readAsStringSync())['httpTtsVersion'], 6);
+    await tester.dragUntilVisible(find.text('主题模式'), profile, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    return prefs;
+  }
+
+  Future<void> tapVisible(WidgetTester tester, String label) async {
+    await tester.ensureVisible(find.text(label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('阅读记录按已保存选项排序，书籍不在架时用标题打开搜索', (tester) async {
+    const title = '已从书架移除的书';
+    await launch(tester, {'recordSort': 2}, title);
+    final profile = find.byKey(const PageStorageKey('profile'));
+    await tester.dragUntilVisible(find.text('阅读记录'), profile, const Offset(0, -180));
+    await tester.ensureVisible(find.text('阅读记录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('阅读记录'));
+    await waitFor(tester, () => find.text(title).evaluate().isNotEmpty);
+    expect(find.text('最后阅读时间:'), findsOneWidget);
+    await tester.tap(find.byTooltip('排序'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckedPopupMenuItem<int>>(find.byType(CheckedPopupMenuItem<int>).at(2)).checked, true);
+    await tester.tapAt(const Offset(4, 500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(title));
+    await waitFor(tester, () => find.byType(OnlineSearch).evaluate().isNotEmpty &&
+        find.byType(LinearProgressIndicator).evaluate().isEmpty && find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    expect(tester.widget<OnlineSearch>(find.byType(OnlineSearch)).term, title);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('独立版我的整行可切换主题，工具栏切换日夜，数字滚轮取消和恢复默认', (tester) async {
+    final prefs = await launch(tester);
+    Future<void> tap(String label) => tapVisible(tester, label);
+    await tap('主题模式');
+    expect(find.text('亮色主题'), findsOneWidget);
+    expect(find.text('E-Ink(墨水屏)'), findsOneWidget);
+    await tap('暗色主题');
+    await waitFor(tester, () => jsonDecode(prefs.readAsStringSync())['themeMode'] == '2');
+    await tap('主题设置');
+    await tap('主题模式');
+    await waitFor(tester, () => jsonDecode(prefs.readAsStringSync())['themeMode'] == '1');
+    await tap('导航栏阴影');
+    expect(find.byType(ReaderNumberPicker), findsOneWidget);
+    await tap('取消');
+    expect(jsonDecode(prefs.readAsStringSync())['barElevation'], 9);
+    await tap('导航栏阴影');
+    await tap('默认');
+    await waitFor(tester, () => jsonDecode(prefs.readAsStringSync())['barElevation'] == 4);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('320dp 放大字号下，长主题名保留标题位置，设置行能切换编码和确认压缩数据库', (tester) async {
+    final prefs = await launch(tester, {'fontScale': 16, 'themeMode': '3'});
+    final label = find.text('E-Ink(墨水屏)');
+    expect(tester.getSize(label).width, lessThanOrEqualTo(160));
+    expect(tester.getSize(find.text('主题模式')).width, greaterThan(0));
+    await tester.dragUntilVisible(find.text('其它设置'), find.byKey(const PageStorageKey('profile')), const Offset(0, -220));
+    await tapVisible(tester, '其它设置');
+    await tester.dragUntilVisible(find.text('书籍保存位置'), find.byType(ListView), const Offset(0, -220));
+    await tapVisible(tester, '书籍保存位置');
+    expect(find.text('选择保存书籍的文件夹'), findsOneWidget);
+    expect(find.text('手动输入'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(jsonDecode(prefs.readAsStringSync()), isNot(contains('defaultBookTreeUri')));
+    await tester.dragUntilVisible(find.text('校验设置'), find.byType(ListView), const Offset(0, -220));
+    await tapVisible(tester, '校验设置');
+    await tester.enterText(find.byType(TextField), '800');
+    await tapVisible(tester, '详情');
+    await tapVisible(tester, '确认');
+    await waitFor(tester, () => jsonDecode(prefs.readAsStringSync())['checkSource']?['seconds'] == '800');
+    expect(find.text('校验超时：800秒\n校验项目： 搜索 发现'), findsOneWidget);
+    await tester.dragUntilVisible(find.text('漫画保留数量'), find.byType(ListView), const Offset(0, -220));
+    await tapVisible(tester, '漫画保留数量');
+    final picker = tester.widget<ReaderNumberPicker>(find.byType(ReaderNumberPicker));
+    expect([picker.config['min'], picker.config['max'], picker.config['value']], [0, 999, 0]);
+    await tester.tap(find.descendant(of: find.byType(ReaderNumberPicker), matching: find.text('0')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '7');
+    await tapVisible(tester, '确认');
+    await waitFor(tester, () => jsonDecode(prefs.readAsStringSync())['imageRetainNum'] == 7);
+    await tester.dragUntilVisible(find.text('全程响应耳机按键'), find.byType(ListView), const Offset(0, -220));
+    await tapVisible(tester, '全程响应耳机按键');
+    await waitFor(tester, () => jsonDecode(prefs.readAsStringSync())['mediaButtonOnExit'] == false);
+    await tester.dragUntilVisible(find.text('耳机按键启动朗读'), find.byType(ListView), const Offset(0, -220));
+    await tapVisible(tester, '耳机按键启动朗读');
+    await waitFor(tester, () => jsonDecode(prefs.readAsStringSync())['readAloudByMediaButton'] == true);
+    await tester.dragUntilVisible(find.text('忽略音频焦点'), find.byType(ListView), const Offset(0, -220));
+    await tapVisible(tester, '忽略音频焦点');
+    await waitFor(tester, () => jsonDecode(prefs.readAsStringSync())['ignoreAudioFocus'] == true);
+    await tester.dragUntilVisible(find.text('自动清除过期搜索数据'), find.byType(ListView), const Offset(0, -220));
+    await tapVisible(tester, '自动清除过期搜索数据');
+    await waitFor(tester, () => jsonDecode(prefs.readAsStringSync())['autoClearExpired'] == false);
+    await tester.dragUntilVisible(find.text('漫画浏览'), find.byType(ListView), const Offset(0, -220));
+    await tapVisible(tester, '漫画浏览');
+    await waitFor(tester, () => jsonDecode(prefs.readAsStringSync())['showMangaUi'] == false);
+    await tester.dragUntilVisible(find.text('清理缓存'), find.byType(ListView), const Offset(0, -220));
+    await tapVisible(tester, '清理缓存');
+    expect(find.textContaining('保留离线下载、本地书籍和手动修改。\n是否确认删除？'), findsOneWidget);
+    await tapVisible(tester, '否');
+    await tester.dragUntilVisible(find.text('压缩数据库'), find.byType(ListView), const Offset(0, -220));
+    await tapVisible(tester, '压缩数据库');
+    await tapVisible(tester, '否');
+    expect(find.text('成功'), findsNothing);
+    await tapVisible(tester, '压缩数据库');
+    await tester.tap(find.widgetWithText(TextButton, '确认'));
+    await waitFor(tester, () => find.text('成功').evaluate().isNotEmpty);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.dragUntilVisible(find.text('导出编码'), find.byType(ListView), const Offset(0, -220));
+    await tapVisible(tester, '导出编码');
+    await tapVisible(tester, 'GBK');
+    await waitFor(tester, () => jsonDecode(prefs.readAsStringSync())['exportCharset'] == 'GBK');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('standalone settings expose page actions and back', (tester) async {
     const channel = MethodChannel('funread/settings');
     final messenger = tester.binding.defaultBinaryMessenger;

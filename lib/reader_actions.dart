@@ -4,6 +4,37 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'reader_pages.dart';
 
+// ic_cursor_left / ic_cursor_right have a 16dp visible grip inside a 24dp view.
+class ReaderCursorPainter extends CustomPainter {
+  const ReaderCursorPainter(this.left, this.color);
+  final bool left;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final top = left ? 4.0 : 4.208;
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    if (!left) {
+      canvas.translate(24, 0);
+      canvas.scale(-1, 1);
+    }
+    final path = Path()
+      ..moveTo(12, top)
+      ..lineTo(20, top)
+      ..lineTo(20, top + 8)
+      ..cubicTo(20, top + 12.418, 16.418, top + 16, 12, top + 16)
+      ..cubicTo(7.582, top + 16, 4, top + 12.418, 4, top + 8)
+      ..cubicTo(4, top + 3.582, 7.582, top, 12, top)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(ReaderCursorPainter oldDelegate) => left != oldDelegate.left || color != oldDelegate.color;
+}
+
 class ReaderActions extends StatelessWidget {
   const ReaderActions({super.key, required this.data, required this.channel, required this.more,
     this.handles = const []});
@@ -84,10 +115,12 @@ class _ReaderActionCardState extends State<ReaderActionCard> {
       onTap: () => widget.choose(i),
       onLongPress: widget.hold,
       child: Padding(padding: const EdgeInsets.all(5), child: Text(items[i], textAlign: TextAlign.center,
-        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 14))),
+        maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: color, fontSize: 14, height: 22 / 14, letterSpacing: 0))),
     ));
     final toggle = IconButton(
       constraints: const BoxConstraints.tightFor(width: 24, height: 24), padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap, minimumSize: const Size.square(24)),
       tooltip: more ? MaterialLocalizations.of(context).backButtonTooltip : widget.more,
       icon: Icon(more ? Icons.arrow_back : Icons.more_vert, color: color),
       onPressed: () => setState(() => _more = !_more),
@@ -97,7 +130,7 @@ class _ReaderActionCardState extends State<ReaderActionCard> {
       child: Material(color: widget.background, borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias, child: SingleChildScrollView(
           padding: const EdgeInsets.all(5),
-          child: more ? Column(mainAxisSize: MainAxisSize.min, children: [
+          child: more ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             toggle, for (var i = 5; i < items.length; i++) item(i),
           ]) : Row(mainAxisSize: MainAxisSize.min, children: [
             Flexible(child: Wrap(children: [

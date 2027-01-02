@@ -40,6 +40,7 @@ void main() {
     await tester.pumpAndSettle();
     final fields = find.byType(TextField);
     expect(tester.widget<TextField>(fields.last).obscureText, isTrue);
+    expect(tester.widget<TextField>(fields.last).enableIMEPersonalizedLearning, isFalse);
     for (final (index, value) in ['丙', 'https://example.org/', 'user', 'secret'].indexed) {
       await tester.enterText(fields.at(index), value);
     }

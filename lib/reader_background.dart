@@ -120,23 +120,24 @@ class _ReaderBackgroundControlsState extends State<ReaderBackgroundControls> {
       }
       final icon = key == 'delete' ? 'clear_all' : key;
       return Image.asset('assets/navigation/$icon.png', fit: BoxFit.contain,
+          filterQuality: key == 'image' ? FilterQuality.medium : FilterQuality.low,
           width: size, height: size, color: tint, semanticLabel: label);
     }
     Widget icon(String key) => SizedBox.square(dimension: key == 'edit' ? 20 : 36, child: IconButton(
       tooltip: labels[key], padding: EdgeInsets.zero,
-      icon: graphic(key, key == 'edit' ? 18 : 36, key == 'edit' ? secondary : text),
+      icon: graphic(key, key == 'edit' ? 20 : 36, key == 'edit' ? secondary : text),
       onPressed: () => widget.action(key, null),
     ));
     Widget colorButton(String key) => Expanded(child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: OutlinedButton(
+      child: Tooltip(message: labels[key], excludeFromSemantics: true, child: OutlinedButton(
         style: OutlinedButton.styleFrom(foregroundColor: text, side: BorderSide(color: text),
-          padding: const EdgeInsets.all(6), minimumSize: const Size(0, 31),
+          padding: const EdgeInsets.all(6), minimumSize: const Size(0, 34),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.normal, letterSpacing: 0),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap, shape: const RoundedRectangleBorder()),
         onPressed: () => widget.action(key, null),
         child: Text(labels[key], maxLines: 1, overflow: TextOverflow.ellipsis),
-      ),
+      )),
     ));
     Widget toggle(String key) {
       void change(bool value) {
@@ -144,44 +145,54 @@ class _ReaderBackgroundControlsState extends State<ReaderBackgroundControls> {
       }
       return MergeSemantics(child: InkWell(onTap: () => change(!config[key]), child: Row(children: [
         Expanded(child: Text(labels[key])),
-        SizedBox(width: 38, height: 34, child: Switch(value: config[key],
+        SizedBox(width: 46, height: 34, child: Switch(value: config[key],
           activeThumbColor: accent, onChanged: change)),
       ])));
     }
     return ReaderTheme(config: config, child: Material(
-      color: Color(config['background']), textStyle: TextStyle(color: text, fontSize: 14),
+      color: Color(config['background']), textStyle: TextStyle(color: text, fontSize: 14, letterSpacing: 0),
       child: SingleChildScrollView(child: Padding(key: widget.contentKey, padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ConstrainedBox(constraints: const BoxConstraints(minHeight: 34), child: Row(children: [
-            Text(labels['name'], style: const TextStyle(fontSize: 16)), const SizedBox(width: 6),
-            Expanded(child: Row(children: [
-              Flexible(child: Text(widget.name ?? (name.trim().isEmpty ? '文字' : name),
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: secondary))),
-              const SizedBox(width: 6), icon('edit'),
+          ConstrainedBox(constraints: const BoxConstraints(minHeight: 36), child: Row(children: [
+            Expanded(child: Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(labels['name'], style: const TextStyle(fontSize: 16)),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: Text(widget.name ?? (name.trim().isEmpty ? '文字' : name),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: secondary))),
+                const SizedBox(width: 6), icon('edit'),
+              ]),
             ])),
             InkWell(onTap: () => widget.action('restore', null), child: Padding(padding: const EdgeInsets.symmetric(vertical: 6),
               child: Text(labels['restore']))),
           ])),
           toggle('dark'),
           if (config['comic'] != true) toggle('underline'),
-          Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [
-            colorButton('textColor'), colorButton('bgColor'),
-            for (final key in ['import', 'export', 'delete'])
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: icon(key)),
-          ])),
-          Text(labels['alpha'], style: const TextStyle(height: 19 / 14)),
+          Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: LayoutBuilder(builder: (_, size) {
+            final colors = [colorButton('textColor'), colorButton('bgColor')];
+            final tools = [
+              for (final key in ['import', 'export', 'delete'])
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: icon(key)),
+            ];
+            // Reserve two characters and an ellipsis before placing the tools alongside the labels.
+            final labelWidth = 24 + 3 * MediaQuery.textScalerOf(context).scale(14);
+            if (size.maxWidth >= 2 * labelWidth + tools.length * 48) return Row(children: [...colors, ...tools]);
+            return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Row(children: colors), const SizedBox(height: 6), Wrap(children: tools),
+            ]);
+          })),
+          Text(labels['alpha'], style: const TextStyle(height: 22 / 14)),
           SliderTheme(data: SliderTheme.of(context).copyWith(
             thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6, elevation: 0),
             trackHeight: 2, trackShape: const RectangularSliderTrackShape(),
             tickMarkShape: SliderTickMarkShape.noTickMark,
-          ), child: SizedBox(height: 40, child: Slider(max: 100, divisions: 100, activeColor: accent,
+          ), child: SizedBox(height: 36, child: Slider(max: 100, divisions: 100, activeColor: accent,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               value: (config['alpha'] as int).toDouble(),
               semanticFormatterCallback: (v) => '${labels['alpha']} ${v.round()}',
               onChanged: (v) => widget.action('alpha', v.round()),
               onChangeEnd: (_) => widget.action('release', null),
           ))),
-          Text(labels['images'], style: const TextStyle(height: 19 / 14)),
+          Text(labels['images'], style: const TextStyle(height: 22 / 14)),
           SizedBox(height: 100, child: ListView.builder(scrollDirection: Axis.horizontal,
             itemExtent: 66, itemCount: images.length + 1,
             itemBuilder: (context, i) => InkWell(
@@ -196,7 +207,7 @@ class _ReaderBackgroundControlsState extends State<ReaderBackgroundControls> {
                           : const SizedBox.shrink())),
                   Text(i == 0 ? labels['image'] : images[i - 1], maxLines: 1, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis,
                     semanticsLabel: i == 0 ? '' : null,
-                    style: TextStyle(color: secondary)),
+                    style: TextStyle(color: secondary, height: 22 / 14)),
                 ])),
             ))),
         ]))),

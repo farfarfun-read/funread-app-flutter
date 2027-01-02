@@ -373,10 +373,13 @@ def exercise(origin, fixture):
                 visible("等待选择文件")
                 expect(page).to_have_title("WiFi 传书 · FunRead")
                 page.screenshot(path=out / "upload.png")
-                page.get_by_role("button", name="返回导航", exact=True).click()
+                back = page.get_by_role("link", name="返回导航", exact=True)
+                expect(back).to_have_attribute("href", "#/navigation")
+                back.click()
                 visible("帮助文档")
                 expect(page).to_have_url(origin + "/flutter/#/navigation")
-                shelf = page.locator('flt-semantics[aria-label*="网页书架"]').or_(page.get_by_text("网页书架")).first
+                shelf = page.get_by_role("link", name=re.compile("^网页书架"))
+                expect(shelf).to_have_attribute("href", "#/")
                 with page.expect_response(origin + "/getBookshelf") as initial:
                     shelf.click()
                 empty = initial.value.json()

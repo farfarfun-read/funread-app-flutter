@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app/api.dart';
 import 'package:funread_app/diagnostics.dart';
 import 'package:funread_app/logs.dart';
 
@@ -22,6 +24,17 @@ void main() {
     expect(restored.crashes.join(), isNot(contains('secret')));
     restored.clear(true);
     expect((Diagnostics()..attach(root)).crashes, isEmpty);
+  });
+
+  test('保存日志调用 Rust 生成 ZIP，诊断和崩溃日志分开存放', () async {
+    final log = Diagnostics()
+      ..record('书库', const FormatException('private'), StackTrace.current)
+      ..record('Flutter', StateError('private'), StackTrace.current, crash: true);
+    final zip = await diagnosticArchive(log.events.single, log.crashes.single);
+    expect(zip.take(4), [0x50, 0x4b, 3, 4]);
+    final data = latin1.decode(zip);
+    expect(data, contains('logs/app.txt'));
+    expect(data, contains('crash/reader-errors.txt'));
   });
 
   testWidgets('app log can inspect and clear transient events', (tester) async {

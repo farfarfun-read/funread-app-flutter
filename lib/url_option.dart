@@ -41,7 +41,9 @@ String urlOptionText(Map<String, Object> values) {
 }
 
 class UrlOptionPanel extends StatefulWidget {
-  const UrlOptionPanel({super.key});
+  const UrlOptionPanel({super.key, this.config, this.submit}) : assert((config == null) == (submit == null));
+  final Map? config;
+  final ValueChanged<String?>? submit;
 
   @override
   State<UrlOptionPanel> createState() => _UrlOptionState();
@@ -49,7 +51,7 @@ class UrlOptionPanel extends StatefulWidget {
 
 class _UrlOptionState extends State<UrlOptionPanel> {
   static const _channel = MethodChannel('funread/urlOption');
-  late Future<Map?> _config = _channel.invokeMapMethod('config');
+  late Future<Map?> _config = widget.config == null ? _channel.invokeMapMethod('config') : Future.value(widget.config);
   final _values = <String, Object>{'webView': false};
   bool _busy = false;
   String? _error;
@@ -58,7 +60,12 @@ class _UrlOptionState extends State<UrlOptionPanel> {
     if (_busy) return;
     _busy = true;
     try {
-      await _channel.invokeMethod<void>(save ? 'save' : 'cancel', save ? urlOptionText(_values) : null);
+      final text = save ? urlOptionText(_values) : null;
+      if (widget.submit case final submit?) {
+        submit(text);
+      } else {
+        await _channel.invokeMethod<void>(save ? 'save' : 'cancel', text);
+      }
     } on FormatException catch (e) {
       if (mounted) setState(() { _busy = false; _error = e.message; });
     } on PlatformException catch (e) {

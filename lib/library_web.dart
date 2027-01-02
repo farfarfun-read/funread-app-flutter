@@ -6,16 +6,26 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:pdfx/pdfx.dart' show PdfDocument;
 import 'package:quick_settings_with_flutter_plugins/quick_settings.dart';
 
 import 'api.dart';
+import 'diagnostics.dart';
 import 'library_offline.dart';
+import 'pdf_chapters.dart';
 import 'photo.dart';
+import 'reading_settings.dart' show chapterParagraphs;
 import 'source_reader.dart';
+import 'transfer_locks.dart';
 import 'transfers.dart';
+import 'web_file.dart' show savedWebFile;
+
+Map _webEntry(Map row) => {...row}..remove('variable')..remove('downloadUrls')..remove('fromExplore');
 
 Map webSource(Map row) {
-  final result = {...row}..removeWhere((key, _) => key.toString().startsWith('#'));
+  // Runtime sources use Dart Symbols. Imported JSON may also carry the
+  // corresponding textual keys from an earlier client.
+  final result = {...row}..removeWhere((key, _) => key is! String || key.startsWith('#'));
   for (final key in [
     'enabled',
     'enabledExplore',
@@ -35,10 +45,17 @@ Map webSource(Map row) {
 }
 
 class LibraryWeb {
-  LibraryWeb(this.db, this.directory);
+  LibraryWeb(this.db, this.directory, {this.wakeLock = false, TransferLocks? locks, this.openPdf = PdfDocument.openFile})
+      : _locks = locks ?? TransferLocks();
+  final Future<PdfDocument> Function(String) openPdf;
   final Library db;
   final Directory directory;
+  final bool wakeLock;
+  final TransferLocks _locks;
   final _active = <int>{};
+  // Keep local revisions inside this service. Browser forms and downloaded
+  // files use the author's publication time and carry no private version keys.
+  final _sourceRevisions = <(bool, String), int>{};
   late final String token = _token();
   static String _token() {
     final random = Random.secure();
@@ -47,38 +64,70 @@ class LibraryWeb {
 
   late String address;
   bool _running = false;
+  Future<void>? _closing;
+  int _generation = 0;
+  String? _stopReason;
   VoidCallback? expired;
+
+  // Background transfers acquire their own locks in the foreground service.
+  void foreground(bool visible) =>
+      _locks.set(_running && wakeLock && visible ? TransferLock.cpuAndWifi : TransferLock.none);
 
   void timeout() {
     if (!_running) return;
-    unawaited(stop().catchError((Object error) => debugPrint('关闭传书服务失败 $error')));
-    expired?.call();
+    unawaited(_expire());
   }
 
-  Future<void> start(String address, int port) async {
+  Future<void> _expire() async {
+    try {
+      await stop();
+    } catch (error, stack) {
+      diagnostics.record('关闭传书服务', error, stack);
+    }
+    // Let the panel offer a restart only after the listener ports are free.
+    if (!_running) expired?.call();
+  }
+
+  Future<void> start(String address, int port, {bool visible = true}) async {
+    if (_running) throw const FormatException('传书服务已开启');
+    await _closing;
+    _closing = null;
     final cache = await Directory('${directory.path}/uploads').create(recursive: true);
     await webService(token, 'start', [address, port, cache.path]);
     this.address = 'http://$address:$port/';
+    _stopReason = null;
     _running = true;
-    unawaited(_serve());
+    try {
+      foreground(visible);
+    } catch (_) {
+      await stop();
+      rethrow;
+    }
+    unawaited(_serve(++_generation));
   }
 
-  Future<void> stop() async {
+  Future<void> stop() => _closing ??= _stop();
+
+  Future<void> _stop() async {
     _running = false;
-    watchWebTransfer(token, false);
     _active.clear();
+    _sourceRevisions.clear();
     try {
-      await webService(token, 'stop');
+      try {
+        foreground(false);
+      } finally {
+        await webService(token, 'stop');
+      }
     } finally {
       await setTransfer(this, null);
     }
   }
 
-  Future<void> _serve() async {
+  Future<void> _serve(int generation) async {
     try {
-      while (_running) {
+      while (_running && _generation == generation) {
         final event = await webService(token, 'next');
-        if (!_running) break;
+        if (!_running || _generation != generation) break;
         if (event == false) {
           timeout();
           break;
@@ -92,8 +141,11 @@ class LibraryWeb {
         _active.add(id);
         unawaited(_request(id, event[1], event[2], event[3], event[4], event[5]));
       }
-    } finally {
-      if (_running) await stop();
+    } catch (error, stack) {
+      if (!_running || _generation != generation) return;
+      diagnostics.record('局域网 Web 服务', error, stack);
+      _stopReason = '传书服务已中断，请重新开启';
+      timeout();
     }
   }
 
@@ -126,7 +178,7 @@ class LibraryWeb {
                 if (!await send(
                   0,
                   jsonEncode([
-                    for (final r in rows) {...r, 'respondTime': source['respondTime']},
+                    for (final r in rows) {..._webEntry(r), 'respondTime': source['respondTime']},
                   ]),
                 )) {
                   return;
@@ -189,7 +241,10 @@ class LibraryWeb {
     guard();
     switch (path) {
       case '/getBookshelf':
-        return db.books();
+        return (await db.books()).map((row) {
+          if (!PdfChapters.isPdf(row)) return _webEntry(row);
+          return _webEntry(PdfChapters(row['totalChapterNum'], showTitle: db.showChapterTitle).book(row));
+        }).toList();
       case '/getReadConfig':
         if (!await config.exists()) throw const FormatException('没有配置');
         return config.readAsString();
@@ -202,24 +257,40 @@ class LibraryWeb {
         final tmp = await File('${config.path}.${_token()}').writeAsString(body, flush: true);
         await tmp.rename(config.path);
         return '';
-      case '/getBookSource' || '/getRssSource':
-        return webSource(await db.source(rss, url));
-      case '/getBookSources' || '/getRssSources':
-        return (await db.allSources(rss)).map(webSource).toList();
+      case '/getBookSource' || '/getRssSource' || '/getBookSources' || '/getRssSources':
+        final batch = path.endsWith('Sources');
+        final rows = batch ? await db.allSources(rss) : [await db.source(rss, url)];
+        final published = await db.publishedSources(rss ? 'rssSource' : 'bookSource', rows);
+        final result = published.map(webSource).toList();
+        guard();
+        if (batch) _sourceRevisions.removeWhere((key, _) => key.$1 == rss);
+        for (final row in rows) {
+          final String key = row[rss ? 'sourceUrl' : 'bookSourceUrl'];
+          _sourceRevisions[(rss, key)] = row['lastUpdateTime'];
+        }
+        return batch ? result : result.single;
       case '/saveBookSource' || '/saveRssSource' || '/saveBookSources' || '/saveRssSources':
         final batch = path.endsWith('Sources');
         final rows = batch ? (data as List).cast<Map>() : [data as Map];
         await db.importSources(rss, true, rows);
         return batch ? rows : '';
       case '/deleteBookSources' || '/deleteRssSources':
-        final selected = <Map>[];
+        final field = rss ? 'sourceUrl' : 'bookSourceUrl';
+        final selected = <(int, Map)>[];
+        final urls = <String>{};
         for (final row in data as List) {
-          final original = await db.source(rss, row[rss ? 'sourceUrl' : 'bookSourceUrl']);
-          if (original['lastUpdateTime'] != row['lastUpdateTime']) throw const FormatException('来源已变更，请刷新');
-          selected.add(original);
+          final key = row is Map ? row[field] : null;
+          if (key is! String || !urls.add(key)) throw const FormatException('来源地址无效或重复');
+          final revision = _sourceRevisions[(rss, key)];
+          if (revision == null) throw const FormatException('来源已变更，请刷新');
+          selected.add((revision, row));
         }
         guard();
-        await db.changeSources(rss, selected, '删除');
+        await db.removeWebSources(rss, selected);
+        for (final (revision, row) in selected) {
+          final key = (rss, row[field] as String);
+          if (_sourceRevisions[key] == revision) _sourceRevisions.remove(key);
+        }
         return '';
       case '/getReplaceRules':
         return jsonEncode(await db.replacements());
@@ -240,32 +311,67 @@ class LibraryWeb {
         final book = await db.book(url);
         if (book == null) throw const FormatException('未找到书籍');
         final local = book['origin'] == 'loc_book';
-        final source = local ? null : await db.source(false, book['origin']);
-        if (path == '/refreshToc' && source != null) {
-          final rows = await onlineDirectory(source, book);
-          guard();
-          await db.onlineBook(book, rows, source['lastUpdateTime'], previous: book['lastCheckTime']);
+        // The catalog and downloaded chapters outlive a deleted book source.
+        final source = local ? null : await db.findSource(false, book['origin']);
+        if (savedWebFile(book) || source?['bookSourceType'] == 3) {
+          throw const FormatException('请在客户端的书籍详情中选择要导入的文件');
         }
-        final rows = await db.readingDirectory(book);
-        if (path != '/getBookContent') return rows;
+        var rows = !local && path == '/refreshToc' ? <Map>[] : await db.directory(book['bookUrl']);
+        final refresh = path == '/refreshToc' || path == '/getChapterList' && rows.isEmpty;
+        if (PdfChapters.isPdf(book)) {
+          if (refresh) {
+            final pages = await readPdf(db, url, (document) async => document.pagesCount, openPdf: openPdf);
+            guard();
+            await db.refreshPdf(book, rows.firstOrNull, pages);
+            rows = await db.directory(url);
+          }
+          final pdf = PdfChapters(rows.length, showTitle: db.showChapterTitle);
+          if (path != '/getBookContent') {
+            return [
+              for (final chapter in pdf.directory(rows))
+                {..._webEntry(chapter), 'pdfHeadingLength': pdf.headingLength(chapter['index'])},
+            ];
+          }
+          return chapterParagraphs(pdf.content(int.tryParse(field('index')) ?? -1), db.paragraphIndent);
+        }
+        if (local && canRefreshLocalToc(url) && refresh) {
+          guard();
+          await db.refreshText(book, rows.firstOrNull);
+          rows = await db.directory(url);
+        }
+        if (!local && rows.isEmpty && path != '/getBookContent') {
+          if (source == null) throw const FormatException('未找到对应书源,请换源');
+          // Web requests use the saved rules without the app's private login session.
+          await updateOnlineDirectory(db, book, source: source, guard: guard);
+          rows = await db.directory(book['bookUrl']);
+        }
+        if (path != '/getBookContent') return rows.map(_webEntry).toList();
         final index = rows.indexWhere((r) => r['index'] == int.tryParse(field('index')));
         if (index < 0) throw const FormatException('未找到章节');
-        return chapterText(db, book, source, rows, index);
+        final body = await chapterText(db, book, source, rows, index, hideTitle: true);
+        return chapterParagraphs(body, db.paragraphIndent);
       case '/saveBookProgress':
         final book = await db.named(data['name'], data['author']);
         if (book == null) throw const FormatException('未找到书籍');
-        final rows = await db.readingDirectory(book);
-        final row = rows.where((r) => r['index'] == data['durChapterIndex']).firstOrNull;
-        if (row == null || row['title'] != data['durChapterTitle']) throw const FormatException('目录已变更，请刷新');
+        final rows = await db.directory(book['bookUrl']);
+        final index = data['durChapterIndex'], position = data['durChapterPos'];
+        if (index is! int || position is! int || position < 0) throw const FormatException('阅读进度无效');
+        final pdf = PdfChapters.isPdf(book) ? PdfChapters(rows.length, showTitle: db.showChapterTitle) : null;
+        final target = pdf?.pageOf(index, position) ?? index;
+        final row = rows.where((r) => r['index'] == target).firstOrNull;
+        if (row == null || (pdf?.title(index) ?? row['title']) != data['durChapterTitle']) {
+          throw const FormatException('目录已变更，请刷新');
+        }
         final int time = data['durChapterTime'];
         if (time > DateTime.now().millisecondsSinceEpoch + 300000) throw const FormatException('请检查设备时间');
         guard();
-        await db.progress(book, row, data['durChapterPos'], time);
+        await db.progress(book, row, pdf == null ? position : 0, time);
         return '';
       case '/saveBook':
         final source = await db.source(false, data['origin']);
-        final details = await onlineDetails(source, data);
-        final rows = await onlineDirectory(source, details);
+        if (source['enabled'] != 1) throw const FormatException('书源已停用');
+        final details = await onlineDetails(source, _webEntry(data));
+        final rows = await shelfDirectory(source, details);
         guard();
         await db.onlineBook(details, rows, source['lastUpdateTime']);
         return '';
@@ -282,7 +388,17 @@ class LibraryWeb {
       case '/cover' || '/image':
         final image = field('path');
         final book = await db.book(url.isEmpty ? image : url);
-        final link = path == '/cover' && book != null ? (book['customCoverUrl'] ?? book['coverUrl'] ?? '') : image;
+        final link = path == '/cover' && book != null ? bookCoverPath(book) ?? '' : image;
+        if (path == '/cover' && link == 'use_default_cover') {
+          return Uint8List.sublistView(await rootBundle.load('assets/image_cover_default.jpg'));
+        }
+        if (book != null && PdfChapters.isPdf(book)) {
+          if (path == '/image') {
+            final page = int.tryParse(image, radix: 10) ?? -1;
+            return pdfPageImage(db, book['bookUrl'], page, int.tryParse(field('width')) ?? 640, openPdf: openPdf);
+          }
+          if (link.isEmpty) return pdfPageImage(db, book['bookUrl'], 0, 84, openPdf: openPdf);
+        }
         if (path == '/cover' &&
             book != null &&
             book['origin'] == 'loc_book' &&
@@ -354,8 +470,10 @@ class WebPanel extends StatefulWidget {
     required this.onKeep,
     required this.port,
     required this.savePort,
+    this.wakeLock = false,
   });
   final int port;
+  final bool wakeLock;
   final ValueChanged<int> savePort;
   final LibraryWeb? running;
   final ValueChanged<LibraryWeb?> onKeep;
@@ -365,7 +483,7 @@ class WebPanel extends StatefulWidget {
   State<WebPanel> createState() => _WebPanelState();
 }
 
-class _WebPanelState extends State<WebPanel> {
+class _WebPanelState extends State<WebPanel> with WidgetsBindingObserver {
   late LibraryWeb? _service = widget.running;
   late bool _keep = widget.running != null;
   String? get _address => _service?.address;
@@ -376,7 +494,23 @@ class _WebPanelState extends State<WebPanel> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _service?.expired = _expired;
+  }
+
+  bool get _visible => switch (WidgetsBinding.instance.lifecycleState) {
+    AppLifecycleState.detached || AppLifecycleState.hidden || AppLifecycleState.paused => false,
+    _ => true,
+  };
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_keep || !mounted) return;
+    try {
+      _service?.foreground(_visible);
+    } on FormatException catch (error) {
+      setState(() => _error = error.message);
+    }
   }
 
   void _expired() {
@@ -384,19 +518,21 @@ class _WebPanelState extends State<WebPanel> {
       widget.onKeep(null);
       setState(() {
         _keep = false;
+        _error = _service?._stopReason ?? '后台传输超时，服务已关闭';
         _service = null;
-        _error = '后台传输超时，服务已关闭';
       });
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_keep) {
       final clear = widget.onKeep;
       _service?.expired = () => clear(null);
     } else {
-      _service?.stop();
+      unawaited(_service?.stop().catchError((Object error, StackTrace stack) =>
+          diagnostics.record('关闭传书服务', error, stack)));
     }
     super.dispose();
   }
@@ -424,11 +560,29 @@ class _WebPanelState extends State<WebPanel> {
       _error = null;
     });
     try {
-      await setTransfer(service, value ? '局域网 Web 服务' : null, onTimeout: service.timeout);
-      if (!mounted) return;
-      watchWebTransfer(service.token, value);
-      _keep = value;
-      widget.onKeep(value ? service : null);
+      if (!value) {
+        try {
+          await setTransfer(service, null);
+        } finally {
+          // Transfers removes an owner even when the service notification
+          // cannot be updated. The visible panel must take the locks back.
+          if (mounted && _service == service) {
+            _keep = false;
+            widget.onKeep(null);
+            service.foreground(_visible);
+          }
+        }
+        return;
+      }
+      await setTransfer(service, '局域网 Web 服务', onTimeout: service.timeout,
+          webToken: service.token, wakeLock: service.wakeLock);
+      if (!mounted || _service != service) {
+        await service.stop();
+        return;
+      }
+      _keep = true;
+      widget.onKeep(service);
+      service.foreground(false);
     } catch (error) {
       _error = '$error';
     } finally {
@@ -445,8 +599,10 @@ class _WebPanelState extends State<WebPanel> {
       if (_service != null) {
         if (_keep) widget.onKeep(null);
         _keep = false;
-        await _service!.stop();
+        final service = _service!;
         _service = null;
+        service.expired = null;
+        await service.stop();
       } else {
         final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4);
         final ip = interfaces
@@ -455,14 +611,15 @@ class _WebPanelState extends State<WebPanel> {
             .where((ip) => RegExp(r'^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)').hasMatch(ip))
             .firstOrNull;
         if (ip == null) throw const FormatException('请先连接可信的局域网');
-        final service = LibraryWeb(widget.db, widget.directory);
+        final service = LibraryWeb(widget.db, widget.directory, wakeLock: widget.wakeLock);
         final port = int.parse(_port);
         if (!mounted) return;
-        await service.start(ip, port);
+        await service.start(ip, port, visible: _visible);
         if (!mounted) {
           await service.stop();
           return;
         }
+        if (!service._running) throw FormatException(service._stopReason ?? '传书服务未能启动');
         service.expired = _expired;
         _service = service;
         widget.savePort(port);

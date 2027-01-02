@@ -4,7 +4,115 @@
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <style>flutter-view { overflow-x: clip; }</style>
+  <style>
+    flutter-view { overflow-x: clip; }
+    .shelf-info {
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      font-size: 13px;
+    }
+    .shelf-info .title, .shelf-info .author {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .shelf-info .title { color: var(--primary); font-size: 16px; font-weight: 700; }
+    .shelf-info .byline {
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--secondary);
+    }
+    .shelf-info .metadata { display: flex; flex-shrink: 0; }
+    .shelf-info .dot { margin: 0 5px; }
+    .shelf-info .tags { margin-left: auto; flex-shrink: 0; }
+    .shelf-info .tag {
+      margin-left: 4px;
+      color: var(--accent);
+      background: var(--tag-bg);
+      border: 1px solid var(--tag-edge);
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      vertical-align: middle;
+      box-sizing: border-box;
+      height: 20px;
+      line-height: 1;
+      padding: 0 7px;
+    }
+    .shelf-info .chapter {
+      overflow-wrap: break-word;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    /* The semantics tree is transparent. Draw the browser's focus ring on the visible control. */
+    flutter-view:has([role="tab"]:focus-visible) .source-tab-focus {
+      border-radius: 3px;
+      box-shadow: 0 0 2px 2px inset;
+    }
+    .system-button, .system-notice {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: row-reverse;
+      box-sizing: border-box;
+      border: 1px solid;
+      border-radius: 4px;
+    }
+    .system-button { padding: 0 15px; height: 32px; gap: 6px; position: relative; }
+    /* Composite rounded corners on the editor's surface before Flutter paints the layer. */
+    .system-button::after {
+      content: ''; position: absolute; inset: -1px; z-index: -1;
+      background: var(--surface);
+    }
+    .system-button > svg { width: 1em; height: 1em; }
+    .system-button::before { line-height: 20px; background: inherit; }
+    .system-button-plain::before { background: var(--surface); }
+    .system-notice { padding: 11px 15px; gap: 8px; }
+    .system-notice > svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .system-notice::before {
+      overflow-wrap: break-word;
+      min-width: 0;
+      padding: 3px 2px;
+      margin: -3px -2px;
+      background: inherit;
+    }
+    flutter-view:has([role="button"]:focus-visible) .source-tool-focus {
+      border-radius: 4px;
+      outline: 2px solid var(--outline, currentColor);
+      outline-offset: 1px;
+    }
+    /* The engine supplies the full field bounds, including native padding and borders. */
+    flt-semantics[role="dialog"] input, flt-semantics textarea { box-sizing: border-box; }
+    /* A 31px line is centered in a 32px row. Keep the visual border on
+       the pixel grid while aligning the browser's transparent input. */
+    flt-semantics textarea { translate: 0 min(0px, 50% - 16px); }
+    /* A number input shares its frame with two 34px controls and 8px of padding on each side. */
+    flt-semantics[flt-semantics-identifier^="source-number-"] input {
+      box-sizing: border-box;
+      margin: 1px 42px;
+      max-width: calc(100% - 84px);
+      max-height: calc(100% - 2px);
+    }
+    /* Keep small reader images at the top of the platform view's line box. */
+    flt-platform-view > img { display: block; }
+    /* Visual glyphs only. Flutter already exposes the accessible link text. */
+    [data-system-label]::before { content: attr(data-system-label); }
+    [data-system-suffix]::after {
+      content: attr(data-system-suffix);
+      color: var(--suffix-color);
+      font-size: var(--suffix-size);
+      line-height: var(--suffix-height);
+    }
+  </style>
   <link rel="icon" href="favicon.ico">
   <title>书架</title>
 </head>

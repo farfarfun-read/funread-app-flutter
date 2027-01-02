@@ -3,6 +3,10 @@ import 'package:flutter/services.dart';
 
 import 'reader_choice.dart';
 
+const readingControlText = TextStyle(
+  fontSize: 14, height: 20 / 14, letterSpacing: 0, leadingDistribution: TextLeadingDistribution.even,
+);
+
 Widget readingSlider(Map config, String title, int value, int max, ValueChanged<int> commit,
     {int? styleIndex, ValueChanged<int>? drag, int offset = 0}) {
   String format(int progress) => styleIndex == null ? '${progress + offset}' : switch (styleIndex) {
@@ -20,20 +24,29 @@ Widget readingSlider(Map config, String title, int value, int max, ValueChanged<
         : MemoryImage(config[key]), color: Color(config['text'])),
     onPressed: () => commit((value + by).clamp(0, max)),
   ));
-  return Row(children: [
-    SizedBox(width: 60, child: Tooltip(message: title, child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis))),
-    step('minus', -1),
-    Expanded(child: SizedBox(height: 28, child: Slider(
-      activeColor: Color(config['accent']),
-      max: max.toDouble(), divisions: max, value: value.toDouble(),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      semanticFormatterCallback: (value) => '$title ${format(value.round())}',
-      onChanged: (value) => (drag ?? commit)(value.round()),
-      onChangeEnd: drag == null ? null : (value) => commit(value.round()),
-    ))),
-    step('plus', 1),
-    SizedBox(width: 60, child: Text(format(value), textAlign: TextAlign.right)),
-  ]);
+  return LayoutBuilder(builder: (context, bounds) {
+    // Keep both 44 dp buttons and a usable track when a split window is
+    // narrower than the two 60 dp labels in view_detail_seek_bar.
+    final labelWidth = ((bounds.maxWidth - 2 * 44 - 28) / 2).clamp(0.0, 60.0);
+    return Row(children: [
+      SizedBox(width: labelWidth, child: Tooltip(message: title, child: Text(
+        title, style: readingControlText, maxLines: 1, overflow: TextOverflow.ellipsis,
+      ))),
+      step('minus', -1),
+      Expanded(child: SizedBox(height: 28, child: Slider(
+        activeColor: Color(config['accent']),
+        max: max.toDouble(), divisions: max, value: value.toDouble(),
+        padding: EdgeInsets.symmetric(horizontal: labelWidth < 60 ? 6 : 16),
+        semanticFormatterCallback: (value) => '$title ${format(value.round())}',
+        onChanged: (value) => (drag ?? commit)(value.round()),
+        onChangeEnd: drag == null ? null : (value) => commit(value.round()),
+      ))),
+      step('plus', 1),
+      SizedBox(width: labelWidth, child: FittedBox(
+        alignment: Alignment.centerRight, fit: BoxFit.scaleDown, child: Text(format(value), style: readingControlText),
+      )),
+    ]);
+  });
 }
 
 
@@ -91,6 +104,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
         onTap: () => _open(key),
         onLongPress: directFont ? () => widget.onAction(key, 3) : null,
         child: Container(
+          alignment: Alignment.center,
           constraints: const BoxConstraints(minHeight: 36),
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
           decoration: BoxDecoration(
@@ -114,9 +128,10 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
     );
   }
 
-  Widget _animation(int index, String label) {
+  Widget _animation(int index, String label, int width) {
     final active = config['animation'] == index;
     return Expanded(
+      flex: width,
       child: Semantics(
         selected: active,
         inMutuallyExclusiveGroup: true,
@@ -127,8 +142,8 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
           child: Container(
             alignment: Alignment.center,
             margin: const EdgeInsets.all(4),
-            constraints: const BoxConstraints(minHeight: 29),
-            padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 3),
+            constraints: const BoxConstraints(minHeight: 32),
+            padding: const EdgeInsets.fromLTRB(1, 2, 1, 4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(3),
               color: active ? accent : null,
@@ -136,7 +151,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
             ),
             child: FittedBox(fit: BoxFit.scaleDown, child: Text(
               label, maxLines: 1, textAlign: TextAlign.center,
-              style: TextStyle(color: active ? Colors.white : text, fontSize: 14, letterSpacing: 0),
+              style: TextStyle(color: active ? Colors.white : text, fontSize: 14, height: 22 / 14, letterSpacing: 0),
             )),
           ),
         ),
@@ -181,13 +196,19 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
                               ? Image.memory(image.data!, fit: BoxFit.cover, cacheWidth: 100, cacheHeight: 150)
                               : const SizedBox.shrink(),
                         ),
-                        Center(
+                        // CircleImageView centers the complete name before clipping the circle.
+                        OverflowBox(
+                          minWidth: 0,
+                          maxWidth: double.infinity,
+                          minHeight: 0,
+                          maxHeight: double.infinity,
                           child: Text(
                             styles[i]['name'],
                             maxLines: 1,
                             softWrap: false,
                             style: TextStyle(
                               color: color,
+                              fontSize: 15,
                               letterSpacing: 0,
                               fontWeight: active ? FontWeight.bold : FontWeight.normal,
                             ),
@@ -206,6 +227,7 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
   Widget build(BuildContext context) {
     final rule = Divider(height: 17, indent: 16, endIndent: 16, color: Color(config['divider']));
     final List animations = config['animations'];
+    final caption = TextStyle(color: text.withValues(alpha: text.a * .75), fontSize: 12, height: 1.5, letterSpacing: 0);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -234,22 +256,32 @@ class _ReadStyleControlsState extends State<ReadStyleControls> {
         rule,
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-          child: Text(labels['animation'], style: const TextStyle(fontSize: 12)),
+          child: Text(labels['animation'], style: caption),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 11),
-          child: Row(children: [for (var i = 0; i < animations.length; i++) _animation(i, animations[i])]),
+          child: LayoutBuilder(builder: (context, bounds) {
+            // LinearLayout distributes leftover pixels to the trailing buttons.
+            final count = animations.length;
+            final pixels = (bounds.maxWidth * MediaQuery.devicePixelRatioOf(context)).round();
+            if (count == 0) return const SizedBox.shrink();
+            final width = pixels < count ? 1 : pixels ~/ count;
+            final extra = count - pixels % count;
+            return Row(children: [
+              for (var i = 0; i < count; i++) _animation(i, animations[i], i < extra ? width : width + 1),
+            ]);
+          }),
         ),
         rule,
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 11, 12),
+          padding: const EdgeInsets.fromLTRB(16, 4, 10, 12),
           child: Row(
             children: [
-              Expanded(child: Text(labels['styles'], style: TextStyle(fontSize: 12, color: Color(config['secondary'] ?? config['text'])))),
+              Expanded(child: Text(labels['styles'], style: caption)),
               const SizedBox(width: 8),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
-                child: Text(labels['share']),
+                child: Text(labels['share'], style: TextStyle(color: text, fontSize: 14, letterSpacing: 0)),
               ),
               const SizedBox(width: 4),
               SizedBox.square(

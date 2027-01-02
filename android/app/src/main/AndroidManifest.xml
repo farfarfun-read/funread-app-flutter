@@ -71,11 +71,6 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
             <intent-filter>
-                <action android:name="android.intent.action.PROCESS_TEXT" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
@@ -103,11 +98,29 @@
             <meta-data android:name="io.flutter.InitialRoute" android:value="/" />
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
         </activity>
+        <!-- FlutterActivity reads metadata from the component used at launch.
+             Keep receive_intent as the sole URI handler for every alias. -->
+        <activity-alias
+            android:name=".ProcessText"
+            android:targetActivity="com.ryanheise.audioservice.AudioServiceActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/receiving_shared_label">
+            <meta-data android:name="io.flutter.InitialRoute" android:value="/" />
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias
             android:name=".DEFAULT"
             android:targetActivity="com.ryanheise.audioservice.AudioServiceActivity"
             android:icon="@mipmap/ic_launcher"
             android:exported="true">
+            <meta-data android:name="io.flutter.InitialRoute" android:value="/" />
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -119,6 +132,8 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/launcher1">
+            <meta-data android:name="io.flutter.InitialRoute" android:value="/" />
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

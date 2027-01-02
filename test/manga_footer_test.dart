@@ -1,10 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:funread_app/api.dart';
+import 'package:funread_app/app_labels.dart';
 import 'package:funread_app/manga_settings.dart';
 import 'package:funread_app/manga_footer.dart';
 
 void main() {
+  testWidgets('页脚使用当前语言资源，未覆盖字段回退原版文案', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: AppLabels(
+      labels: const {'manga_footer_config': 'Footer', 'show': 'Show', 'manga_check_page_number': 'Pages'},
+      child: MangaFooterPanel(saved: '', changed: (_) {}),
+    )));
+    expect(find.text('Footer'), findsOneWidget);
+    expect(find.text('Show'), findsOneWidget);
+    expect(find.text('Pages'), findsOneWidget);
+    expect(find.text('《总进度和文案》隐藏'), findsOneWidget);
+  });
+
+
   test('all footer combinations preserve label order, UTF-16 and trailing spaces', () {
     const keys = ['name', 'page', 'pageLabel', 'chapter', 'chapterLabel', 'ratio', 'ratioLabel'];
     const labels = {'page': '页', 'chapter': '章', 'progress': '进度'};

@@ -8,19 +8,36 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'reader_theme.dart';
 
 Future<Uint8List> renderSvg(Uint8List bytes) async {
   final data = await compute(svgPixels, bytes);
+  return rgbaPng(base64Decode(data[2]), data[0], data[1]);
+}
+
+Future<Uint8List> rgbaPng(Uint8List pixels, int width, int height) async {
   final image = Completer<ui.Image>();
-  ui.decodeImageFromPixels(base64Decode(data[2]), data[0], data[1], ui.PixelFormat.rgba8888, image.complete);
+  ui.decodeImageFromPixels(pixels, width, height, ui.PixelFormat.rgba8888, image.complete);
   final result = await image.future;
   try {
     final png = await result.toByteData(format: ui.ImageByteFormat.png);
-    if (png == null) throw const FormatException('无法转换矢量图片');
+    if (png == null) throw const FormatException('无法转换图片');
     return Uint8List.sublistView(png);
   } finally {
     result.dispose();
   }
+}
+
+Future<void> showPhoto(BuildContext context, {required Future<Uint8List> Function() load, required String label}) {
+  final color = context.findAncestorWidgetOfExactType<ReaderTheme>()?.config['background'];
+  final background = color == null ? Theme.of(context).colorScheme.surface : Color(color);
+  return showDialog<void>(
+    context: context,
+    builder: (_) => Material(
+      color: background,
+      child: SizedBox.expand(child: PhotoPanel(load: load, label: label)),
+    ),
+  );
 }
 
 Future<void> showPhotos(
@@ -86,11 +103,11 @@ Future<Uint8List> epubCover(Library db, String url) async {
 
 class PhotoPanel extends StatefulWidget {
   const PhotoPanel({super.key, required this.load, this.decode = renderSvg, this.label = '预览',
-      this.fill = false, this.onSize, this.onHold});
+      this.fill = false, this.previewOnTap = false, this.antiAlias = false, this.onSize, this.onHold});
   final Future<Uint8List> Function() load;
   final Future<Uint8List> Function(Uint8List) decode;
   final String label;
-  final bool fill;
+  final bool fill, previewOnTap, antiAlias;
   final ValueChanged<Size>? onSize;
   final void Function(Offset, PhotoState)? onHold;
 
@@ -137,6 +154,8 @@ class PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin {
   }
 
   Future<Uint8List> get bytes async => (await _image).image.bytes;
+
+  Future<void> preview() => showPhoto(context, load: () => bytes, label: '插图预览');
 
   Future<void> refresh(Future<Uint8List> Function() load) async {
     final image = await _load(load);
@@ -336,6 +355,7 @@ class PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin {
             image: data.image,
             fit: BoxFit.fill,
             filterQuality: FilterQuality.low,
+            isAntiAlias: widget.antiAlias,
             excludeFromSemantics: true,
             frameBuilder: (_, child, frame, _) =>
                 frame == null ? const SizedBox.shrink() : Semantics(image: true, label: data.label, child: child),
@@ -343,6 +363,7 @@ class PhotoState extends State<PhotoPanel> with SingleTickerProviderStateMixin {
           );
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onTap: widget.previewOnTap ? preview : null,
             onDoubleTapDown: (event) => _tap = event.localPosition * ratio,
             onDoubleTap: _zoom,
             child: Listener(

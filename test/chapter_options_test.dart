@@ -27,7 +27,14 @@ void main() {
       if (simulation) {
         expect(tester.getSize(fields.first).width, 47);
         expect(tester.getSize(fields.last).width, 42);
+        expect(tester.getTopLeft(fields.first).dx, 136);
+        expect(tester.getTopLeft(fields.last).dx, 242);
+        expect(tester.widget<TextField>(find.byType(TextField).last).textAlign, TextAlign.center);
         expect(tester.getCenter(fields.first).dy, tester.getCenter(fields.last).dy);
+        final label = tester.getRect(find.text('日更章数'));
+        expect(label.height, tester.getRect(find.text('起始章节')).height);
+        expect(label.left, greaterThanOrEqualTo(tester.getRect(fields.first).right));
+        expect(label.right, lessThan(tester.getRect(fields.last).left));
         await tester.tap(find.byType(Switch));
         await tester.pumpAndSettle();
         await tester.tap(find.text('2024-02-29'));

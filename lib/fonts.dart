@@ -166,7 +166,7 @@ class _ReaderFontsState extends State<ReaderFonts> {
       final mode = await fileActions(context, _colors, title, [
         context.label('sys_folder_picker', '系统文件夹选择器'), context.label('app_folder_picker', '自带文件夹选择器'),
         manual, 'SD/Fonts',
-      ]);
+      ], picker: true);
       if (!mounted || mode == null) return;
       final Uri folder;
       if (mode == 0) {

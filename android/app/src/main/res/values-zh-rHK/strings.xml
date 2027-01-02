@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">趣讀 Flutter</string>
+    <string name="receiving_shared_label">趣讀·搜尋</string>
 </resources>

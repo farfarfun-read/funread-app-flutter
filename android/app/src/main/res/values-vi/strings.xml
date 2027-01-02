@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">FunRead Flutter</string>
+    <string name="receiving_shared_label">FunRead·Tìm kiếm</string>
 </resources>

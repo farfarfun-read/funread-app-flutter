@@ -2,11 +2,16 @@ import 'dart:convert';
 import 'dart:isolate';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'api.dart';
+import 'app_labels.dart';
+import 'diagnostics.dart';
+import 'logs.dart' show DiagnosticLog;
 import 'source_session.dart';
-import 'source_reader.dart' show loginPost, scriptUri, submitLogin, verificationImage;
+import 'source_reader.dart' show loginPost, scriptQuery, scriptSource, scriptUri, sourceButtonStyle, sourceWebUserAgent,
+    submitLogin, verificationImage;
 import 'verification.dart';
 
 import 'notice.dart';
@@ -67,6 +72,7 @@ class _LoginState extends State<SourceLoginFields> {
                 height: kToolbarHeight,
                 child: AppBar(
                   primary: false,
+                  elevation: 5,
                   automaticallyImplyLeading: false,
                   title: Text(config['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
                   actions: [
@@ -124,6 +130,7 @@ class _LoginState extends State<SourceLoginFields> {
                                 obscureText: secret,
                                 autocorrect: false,
                                 enableSuggestions: !secret,
+                                enableIMEPersonalizedLearning: !secret,
                                 maxLines: secret ? 1 : null,
                                 cursorColor: accent,
                                 style: TextStyle(fontSize: 18, height: 1.17, color: text, letterSpacing: 0),
@@ -312,11 +319,7 @@ List<Map> loginRows(Object? raw) {
       'type': type,
       'value': '',
       if (item['action'] is String) 'action': item['action'],
-      if (style is Map) ...{
-        if (style['layout_flexGrow'] case final num grow when grow > 0 && grow <= 100) 'grow': grow,
-        if (style['layout_flexBasisPercent'] case final num basis when basis >= 0 && basis <= 1) 'basis': basis,
-        'wrap': style['layout_wrapBefore'] == true,
-      },
+      ...sourceButtonStyle(style),
     });
   }
   return rows;
@@ -360,16 +363,21 @@ String loginCookie(Map source, List<Map> rows, List values, int? button, {Map? r
         return Object.freeze({body:()=>text, toString:()=>text});
       }});
       source.getLoginInfo = () => JSON.stringify(result);
-      source.getLoginInfoMap = () => result;
+      source.getLoginInfoMap = () => {
+        if (!Object.hasOwn(result,'get')) Object.defineProperty(result,'get',{
+          value: key => Object.hasOwn(result,key) ? result[key] : null
+        });
+        return result;
+      };
       source.putLoginHeader = value => loginHeader = typeof value === 'string' ? JSON.parse(value) : value;
       $script
       $action
       ;loginHeader
     ''', {
-      'source': {'variable': source[#variable] ?? ''},
+      'source': scriptSource(source),
       'result': fields,
       'baseUrl': origin.toString(),
-    }, library: source['jsLib'] ?? '', replies: replies ?? const {});
+    }, library: source['jsLib'] ?? '', replies: replies ?? const {}, query: scriptQuery);
     if (header is Map && header.length == 1) {
       return cookieHeader(header['Cookie'] ?? header['cookie']);
     }
@@ -439,18 +447,99 @@ Future<String?> _confirmedCookie(BuildContext context, Map source, List<Map> row
   return null;
 }
 
-Future<void> showSourceLogin(BuildContext context, Map source) async {
+String _loginTitle(BuildContext context, Map source, Uri origin) {
+  final name = (source['bookSourceName'] ?? source['sourceName'] ?? '').toString().trim();
+  return context.label('login_source', '登录 %s').replaceFirst('%s', name.isEmpty ? origin.host : name);
+}
+
+bool _sameSite(Uri origin, Uri? target) => target != null && target.scheme == 'https' &&
+    target.host.isNotEmpty && target.userInfo.isEmpty && target.origin == origin.origin;
+
+Uri? _loginLink(Map source, Uri origin, String address) {
+  try {
+    final String base = source['bookSourceUrl'] ?? source['sourceUrl'];
+    final target = Uri.parse(base.split(',').first).resolve(address.trim());
+    if (_sameSite(origin, target)) return target;
+  } on FormatException {
+    // A malformed login link must not prevent local session management.
+  }
+  return null;
+}
+
+Future<void> _showLoginHeader(BuildContext context, Map source, Uri origin, {Map? aliyun}) async {
+  // Only this user-initiated view may read the current source's saved cookie.
+  // Never insert it into the form, a script, or a WebView.
+  final active = {...source, #session: true};
+  Future<String?> readHeader() async {
+    if (aliyun != null) return (await AliyunSpeech.read(aliyun))?.loginHeader;
+    final cookie = await sourceCookie(active, origin);
+    return cookie == null ? null : jsonEncode({'Cookie': cookie});
+  }
+  final header = await readHeader();
+  if (!context.mounted) return;
+  final name = aliyun != null ? 'X-NLS-Token' : 'Cookie';
+  var visible = false;
+  final copy = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => StatefulBuilder(builder: (_, update) => AlertDialog(
+      title: Text(context.label('login_header', '登录头')),
+      scrollable: true,
+      content: Text(header == null ? '尚未登录' : visible ? header : '$name ••••••\n登录头可用于登录，请勿分享。'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.label('close', '关闭'))),
+        if (header != null)
+          TextButton(onPressed: () => update(() => visible = !visible), child: Text(visible ? '隐藏' : '显示')),
+        if (visible)
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('copy_text', '拷贝内容'))),
+      ],
+    )),
+  );
+  if (copy != true || header == null || !context.mounted) return;
+  if (await readHeader() != header) throw const FormatException('登录状态已过期或变更');
+  if (context.mounted) await Clipboard.setData(ClipboardData(text: header));
+}
+
+Future<void> showSpeechLogin(BuildContext context, Map engine, {bool ifNeeded = false}) async {
+  final source = speechLoginSource(engine);
+  if (source == null) throw const FormatException('登录url不能为空');
+  if (await AliyunSpeech.matches(engine)) {
+    if (ifNeeded && await AliyunSpeech.read(engine) != null) return;
+    if (context.mounted) await showSourceLogin(context, source, aliyun: engine);
+    return;
+  }
+  if ((source['loginUrl'] as String).contains('JavaImporter')) {
+    throw const FormatException('此登录脚本需要 Java 扩展，请使用内置规则');
+  }
+  if (ifNeeded && await sourceCookie(source, loginOrigin(source)) != null) return;
+  if (context.mounted) await showSourceLogin(context, source);
+}
+
+Future<void> manageSpeechLogin(BuildContext context, Map? engine, String action) async {
+  if (action == 'log') {
+    await Navigator.push<void>(context, MaterialPageRoute(
+      builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
+    ));
+    return;
+  }
+  if (engine == null) throw const FormatException('尚未登录');
+  if (action == 'remove') return clearSpeechLogin(engine);
+  final source = speechLoginSource(engine);
+  if (source == null) throw const FormatException('尚未登录');
+  final trusted = await AliyunSpeech.matches(engine);
+  if (context.mounted) await _showLoginHeader(context, source, loginOrigin(source), aliyun: trusted ? engine : null);
+}
+
+Future<void> showSourceLogin(BuildContext context, Map source, {Map? aliyun}) async {
   final origin = loginOrigin(source);
   if (![true, 1].contains(source['enabledCookieJar'])) throw const FormatException('请先在来源编辑页启用 Cookie');
   final String login = (source['loginUrl'] ?? '').trim();
-  final scripted = login.contains(RegExp(r'^(@js:|<js>)|function\s+login\s*\(', caseSensitive: false));
+  final scripted = login.contains(RegExp(
+    r'^(@js:|<js>)|function\s+login\s*\(|(?:^|[;\r\n}])\s*(?:(?:let|const|var)\s+)?login\s*=\s*(?:function|\()',
+    caseSensitive: false,
+  ));
   final rows = scripted ? loginRows(source['loginUi']) : <Map>[];
-  final uri = login.isEmpty || scripted ? origin : origin.resolve(login);
-  final web =
-      uri.scheme == 'https' &&
-      uri.userInfo.isEmpty &&
-      uri.origin == origin.origin;
-  final method = await showDialog<String>(
+  final uri = login.isEmpty || scripted ? origin : _loginLink(source, origin, login);
+  final method = aliyun != null ? 'aliyun' : await showDialog<String>(
     context: context,
     builder: (dialog) => AlertDialog(
       title: const Text('登录到来源'),
@@ -461,12 +550,12 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
         TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
         TextButton(onPressed: () => Navigator.pop(dialog, 'manual'), child: const Text('输入 Cookie')),
         if (rows.isNotEmpty) FilledButton(onPressed: () => Navigator.pop(dialog, 'form'), child: const Text('来源表单')),
-        if (web) FilledButton(onPressed: () => Navigator.pop(dialog, 'web'), child: const Text('网页登录')),
+        if (uri != null) FilledButton(onPressed: () => Navigator.pop(dialog, 'web'), child: const Text('网页登录')),
       ],
     ),
   );
   if (method == null || !context.mounted) return;
-  if (method == 'web') {
+  if (method == 'web' && uri != null) {
     await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => _LoginPage(source, uri)));
     return;
   }
@@ -474,17 +563,24 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
   final theme = Theme.of(context), colors = theme.colorScheme;
   await showDialog<void>(
     context: context,
-    builder: (dialog) => SourceLoginFields(
+    builder: (dialog) => Padding(padding: const EdgeInsets.all(16), child: SourceLoginFields(
       config: {
-        'title': origin.host,
-        'labels': const {'ok': '保存', 'more': '更多', 'remove': '清除登录'},
+        'title': _loginTitle(dialog, source, origin),
+        'labels': {
+          'ok': dialog.label('ok', '确认'), 'more': '更多',
+          'header': dialog.label('show_login_header', '查看登录头'),
+          'remove': dialog.label('del_login_header', '删除登录头'),
+          'log': dialog.label('log', '日志'),
+        },
         'text': colors.onSurface.toARGB32(),
         'background': colors.surface.toARGB32(),
         'primary': theme.primaryColor.toARGB32(),
         'accent': colors.primary.toARGB32(),
         'button': 0x63acacac,
         'pressed': 0x63858585,
-        'rows': method == 'form' ? rows : const [
+        'rows': method == 'aliyun' ? [
+          for (final row in rows) {...row, if (row['title'] == 'AccessKeySecret') 'type': 'password'},
+        ] : method == 'form' ? rows : const [
           {'index': 0, 'type': 'password', 'title': 'Cookie', 'value': ''},
         ],
       },
@@ -492,34 +588,70 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
         if (submitting) return;
         submitting = true;
         try {
-          String? cookie;
-          if (action != 'remove') {
-            final List values = data!['values'];
-            final int? button = data['index'];
-            final link = button == null ? null : rows[button]['action'];
-            if (link is String && link.startsWith('https://')) {
-              final target = Uri.parse(link);
-              if (target.origin != origin.origin || target.userInfo.isNotEmpty) {
-                throw const FormatException('仅允许打开本站登录地址');
-              }
-              await Navigator.push<void>(dialog, MaterialPageRoute(builder: (_) => _LoginPage(source, target)));
-              return;
-            }
-            cookie = method == 'form'
-                ? await _confirmedCookie(dialog, source, rows, values, button)
-                : values[0];
-            if (cookie == null) return;
+          if (action == 'header') {
+            await _showLoginHeader(dialog, source, origin, aliyun: aliyun);
+            return;
           }
-          if (!dialog.mounted) return;
+          if (action == 'log') {
+            await Navigator.push<void>(dialog, MaterialPageRoute(
+              builder: (_) => DiagnosticLog(crash: false, log: diagnostics),
+            ));
+            return;
+          }
+          if (action == 'remove') {
+            if (aliyun != null) {
+              await clearSpeechLogin(aliyun);
+            } else {
+              await saveSession(source, null);
+            }
+            return;
+          }
+          final List values = data!['values'];
+          final int? button = data['index'];
+          if (aliyun != null) {
+            final accepted = await showDialog<bool>(
+              context: dialog,
+              builder: (alert) => AlertDialog(
+                title: const Text('登录阿里云语音'),
+                scrollable: true,
+                content: const Text('仅向阿里云上海节点 nls-meta.cn-shanghai.aliyuncs.com 提交访问密钥 ID 和签名，'
+                    '用于申请临时令牌。访问密钥不会保存。应用标识和令牌加密保存在本机，仅供本引擎合成朗读使用。'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(alert), child: Text(alert.label('cancel', '取消'))),
+                  FilledButton(onPressed: () => Navigator.pop(alert, true), child: Text(alert.label('login', '登录'))),
+                ],
+              ),
+            );
+            if (accepted != true || !dialog.mounted) return;
+            await AliyunSpeech.login(aliyun, values, current: () => dialog.mounted && ModalRoute.isCurrentOf(dialog) == true);
+            if (dialog.mounted) Navigator.pop(dialog);
+            return;
+          }
+          if (method == 'form' && button == null && rows.every((row) => row['type'] == 'button')) {
+            Navigator.pop(dialog);
+            return;
+          }
+          final link = button == null ? null : rows[button]['action'];
+          if (link is String && RegExp(r'^https?://', caseSensitive: false).hasMatch(link)) {
+            final target = _loginLink(source, origin, link);
+            if (target == null) throw const FormatException('仅允许打开本站登录地址');
+            await Navigator.push<void>(dialog, MaterialPageRoute(builder: (_) => _LoginPage(source, target)));
+            return;
+          }
+          final String? cookie = method == 'form'
+              ? await _confirmedCookie(dialog, source, rows, values, button)
+              : values[0];
+          if (!dialog.mounted || cookie == null) return;
           await saveSession(source, cookie);
           if (dialog.mounted) Navigator.pop(dialog);
-        } catch (e) {
+        } catch (e, stack) {
+          if (aliyun == null) diagnostics.record('来源登录', e, stack);
           if (dialog.mounted) {
             await showDialog<void>(
               context: dialog,
               builder: (alert) => AlertDialog(
-                title: const Text('保存失败'),
-                content: Text(e is FormatException ? e.message : '无法写入安全存储'),
+                title: Text(action == 'header' ? '读取登录头失败' : '保存失败'),
+                content: Text(e is FormatException ? e.message : '无法访问登录信息'),
                 actions: [TextButton(onPressed: () => Navigator.pop(alert), child: const Text('关闭'))],
               ),
             );
@@ -528,7 +660,7 @@ Future<void> showSourceLogin(BuildContext context, Map source) async {
           submitting = false;
         }
       },
-    ),
+    )),
   );
 }
 
@@ -552,10 +684,7 @@ class _LoginPageState extends State<_LoginPage> {
     _start();
   }
 
-  bool allowed(String? value) {
-    final next = Uri.tryParse(value ?? '');
-    return next != null && next.scheme == 'https' && next.userInfo.isEmpty && next.origin == widget.uri.origin;
-  }
+  bool allowed(String? value) => _sameSite(widget.uri, Uri.tryParse(value ?? ''));
 
   Future<void> _start() async {
     try {
@@ -571,6 +700,7 @@ class _LoginPageState extends State<_LoginPage> {
           },
         ),
       );
+      await controller.setUserAgent(sourceWebUserAgent(widget.source));
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       if (mounted) await controller.loadRequest(widget.uri);
     } catch (_) {
@@ -582,8 +712,12 @@ class _LoginPageState extends State<_LoginPage> {
     if (saving) return;
     saving = true;
     try {
-      if (!allowed(await controller.currentUrl())) throw const FormatException('请先完成本站登录');
+      if (progress != 100 || error != null || !allowed(await controller.currentUrl())) {
+        throw const FormatException('请先完成本站登录');
+      }
+      if (!mounted) return;
       final cookies = await WebViewCookieManager().getCookies(domain: loginOrigin(widget.source).resolve('/'));
+      if (!mounted || progress != 100 || error != null || !allowed(await controller.currentUrl())) return;
       if (!mounted) return;
       await saveSession(widget.source, cookies.map((c) => '${c.name}=${c.value}').join('; '));
       if (mounted) Navigator.pop(context);
@@ -609,7 +743,7 @@ class _LoginPageState extends State<_LoginPage> {
               height: kToolbarHeight,
               child: WebLoginActions(
                 config: {
-                  'title': '登录 ${widget.uri.host}',
+                  'title': _loginTitle(context, widget.source, widget.uri),
                   'login': true,
                   'dimensions': [
                     0,

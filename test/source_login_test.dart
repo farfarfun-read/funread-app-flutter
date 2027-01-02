@@ -4,13 +4,202 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:funread_app/diagnostics.dart';
 import 'package:funread_app/source_session.dart';
 import 'package:funread_app/api.dart' show ScriptRequest;
 import 'package:funread_app/source_reader.dart' show loginPost;
 import 'package:funread_app/source_login.dart';
 
 void main() {
+  test('登录 Cookie 续期不延长 7 天授权，按路径、有效期和来源隔离，临时值不落盘', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const storage = FlutterSecureStorage();
+    const source = {
+      'bookSourceUrl': 'https://fixture.invalid/books', 'enabledCookieJar': 1, 'lastUpdateTime': 8, #session: true,
+    };
+    final origin = loginOrigin(source);
+    final page = origin.resolve('/books/index');
+    await saveSession(source, 'sid=old; keep=1');
+    final old = jsonDecode((await storage.readAll()).values.single);
+    final request = (await sourceSession(source, page))!;
+    await request.receive([
+      'sid=rotated; Path=/; Max-Age=100000000; Domain=.fixture.invalid; Secure; HttpOnly',
+      'flash=temporary; Path=/',
+      'shelf=only-books; Max-Age=60',
+      'keep=expired; Expires=Wed, 21 Oct 2015 07:28:00 GMT; Path=/',
+      'other=invalid; Domain=other.invalid; Path=/',
+      '__Host-bad=invalid; Path=/; Domain=fixture.invalid; Secure',
+      '__Secure-bad=invalid; Path=/',
+      'broken',
+    ]);
+    final saved = (await storage.readAll()).values.single;
+    expect(saved, isNot(contains('temporary')));
+    expect(saved, isNot(contains('sid=old')));
+    final current = jsonDecode(saved);
+    expect(current[2], old[2]);
+    expect(current[3].first, ['sid', '/', 'rotated', old[2]]);
+    expect(current[3].last[3], lessThan(old[2]));
+    expect(await sourceCookie(source, page), 'shelf=only-books; sid=rotated; flash=temporary');
+    for (final path in ['', '/other', '/books-two']) {
+      expect(await sourceCookie(source, origin.resolve(path)), 'sid=rotated; flash=temporary');
+    }
+    expect(await sourceCookie(source, origin.replace(port: 8443)), isNull);
+    expect(await sourceCookie({...source, 'lastUpdateTime': 9}, page), isNull);
+    expect(await sourceCookie({...source, 'bookSourceUrl': 'https://fixture.invalid/another'}, page), isNull);
+    await (await sourceSession(source, page))!.receive(['sid=; Max-Age=0; Path=/', 'flash=; Max-Age=0; Path=/']);
+    expect(await sourceCookie(source, origin), isNull);
+    expect(await sourceCookie(source, page), 'shelf=only-books');
+  });
+
+  test('并发 Cookie 更新互不覆盖，注销、重新登录和迟到的响应不会串会话', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const source = {
+      'sourceUrl': 'https://rss.invalid/feed', 'enabledCookieJar': true, 'lastUpdateTime': 5, #session: true,
+    };
+    final page = loginOrigin(source);
+    await saveSession(source, 'id=user');
+    final first = (await sourceSession(source, page))!, second = (await sourceSession(source, page))!;
+    await Future.wait([
+      first.receive(['id=fresh; Path=/; Max-Age=120', 'one=1; Path=/']),
+      second.receive(['id=stale; Path=/; Max-Age=120', 'two=2; Path=/']),
+    ]);
+    expect(await sourceCookie(source, page), 'id=fresh; one=1; two=2');
+    final pending = (await sourceSession(source, page))!;
+    await saveSession(source, null);
+    await pending.receive(['id=replay; Path=/']);
+    expect(await sourceCookie(source, page), isNull);
+    await saveSession(source, 'id=next');
+    await pending.receive(['id=previous; Path=/', 'stale=previous; Path=/']);
+    expect(await sourceCookie(source, page), 'id=next');
+    final rotation = (await sourceSession(source, page))!;
+    await rotation.receive(['id=memory; Path=/']);
+    expect(await sourceCookie(source, page), 'id=memory');
+    final saved = (await const FlutterSecureStorage().readAll()).values.single;
+    expect(saved, isNot(contains('memory')));
+    expect(saved, isNot(contains('next')));
+    await saveSession(source, null);
+    expect(await sourceCookie(source, page), isNull);
+  });
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> login(WidgetTester tester, Map source) async {
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(body: TextButton(
+      onPressed: () => showSourceLogin(context, source), child: const Text('登录来源'),
+    )))));
+    await tap(tester, find.text('登录来源'));
+  }
+
+  testWidgets('手动登录可按来源查看和清除已保存的头，主动显示和复制前遮盖内容，日志不记录输入', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final copied = <String>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add(call.arguments['text']);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    addTearDown(() => diagnostics.clear(false));
+    const source = {
+      'bookSourceName': '本地书库', 'bookSourceUrl': 'https://fixture.invalid/books/',
+      'enabledCookieJar': 1, 'lastUpdateTime': 9,
+    };
+    final other = {...source, 'bookSourceUrl': 'https://fixture.invalid/other/', #session: true};
+    final origin = loginOrigin(source);
+    await saveSession(source, 'sid=fixture');
+    await saveSession(other, 'sid=other');
+    await login(tester, source);
+    await tap(tester, find.text('输入 Cookie'));
+    expect(find.text('登录 本地书库'), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(TextFormField)).dx, 23);
+    expect(tester.widget<EditableText>(find.byType(EditableText)).controller.text, '');
+    Future<void> option(String name) async {
+      await tap(tester, find.byTooltip('更多'));
+      await tap(tester, find.text(name));
+    }
+    await option('查看登录头');
+    expect(find.textContaining('sid='), findsNothing);
+    expect(find.text('拷贝内容'), findsNothing);
+    await tap(tester, find.text('显示'));
+    const header = '{"Cookie":"sid=fixture"}';
+    expect(find.text(header), findsOneWidget);
+    expect(copied, isEmpty);
+    await tap(tester, find.text('隐藏'));
+    expect(find.text(header), findsNothing);
+    await tap(tester, find.text('显示'));
+    await tap(tester, find.text('拷贝内容'));
+    expect(copied, [header]);
+    await option('删除登录头');
+    expect(await sourceCookie({...source, #session: true}, origin), isNull);
+    expect(await sourceCookie(other, origin), 'sid=other');
+    await option('查看登录头');
+    expect(find.text('尚未登录'), findsOneWidget);
+    expect(find.text('显示'), findsNothing);
+    await tap(tester, find.text('关闭'));
+    await tester.enterText(find.byType(TextField), 'invalid-input-value');
+    await tap(tester, find.byTooltip('确认'));
+    await tap(tester, find.text('关闭'));
+    await option('日志');
+    expect(find.textContaining('来源登录'), findsOneWidget);
+    expect(diagnostics.events.join(), isNot(contains('invalid-input-value')));
+    expect(diagnostics.events.join(), isNot(contains('sid=')));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'sid=fresh');
+    await tap(tester, find.byTooltip('确认'));
+    expect(find.byType(SourceLoginFields), findsNothing);
+    expect(await sourceCookie({...source, #session: true}, origin), 'sid=fresh');
+    expect(await sourceCookie(source, origin), isNull);
+  });
+
+  testWidgets('来源表单不给旧版本登录头，非本站或格式损坏的地址仍允许手动管理', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const source = {
+      'sourceName': '现场订阅', 'sourceUrl': 'https://fixture.invalid/channel/',
+      'enabledCookieJar': true, 'lastUpdateTime': 4,
+      'loginUrl': 'const login = () => source.putLoginHeader({Cookie:"sid="+result.User})',
+      'loginUi': [{'name': 'User'}],
+    };
+    await saveSession({...source, 'lastUpdateTime': 3}, 'sid=old');
+    expect(loginCookie(source, loginRows(source['loginUi']), ['local'], null), 'sid=local');
+    await login(tester, source);
+    await tap(tester, find.text('来源表单'));
+    expect(find.text('登录 现场订阅'), findsOneWidget);
+    await tap(tester, find.byTooltip('更多'));
+    await tap(tester, find.text('查看登录头'));
+    expect(find.text('尚未登录'), findsOneWidget);
+    await tap(tester, find.text('关闭'));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    for (final address in ['http://fixture.invalid', '//other.invalid', 'https://user@fixture.invalid', 'https://[']) {
+      await login(tester, {...source, 'loginUrl': address});
+      expect(find.text('网页登录'), findsNothing);
+      expect(find.text('输入 Cookie'), findsOneWidget);
+      await tap(tester, find.text('取消'));
+    }
+  });
+
+  testWidgets('仅按钮的表单直接确认时关闭，不执行登录脚本也不移除已有会话', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const source = {
+      'bookSourceUrl': 'https://fixture.invalid/books/', 'enabledCookieJar': true, 'lastUpdateTime': 1,
+      'loginUrl': '@js:function login(){source.putLoginHeader({Cookie:"sid=unexpected"})}',
+      'loginUi': [{'type': 'button', 'name': '打开', 'action': 'https://other.invalid/'}],
+    };
+    await saveSession(source, 'sid=original');
+    await login(tester, source);
+    await tap(tester, find.text('来源表单'));
+    expect(find.byType(TextField), findsNothing);
+    await tap(tester, find.byTooltip('确认'));
+    expect(find.byType(SourceLoginFields), findsNothing);
+    expect(await sourceCookie({...source, #session: true}, loginOrigin(source)), 'sid=original');
+  });
+
   test('login form passes named values to local scripts and rejects outbound requests without leaking input', () {
     final rows = loginRows(jsonEncode([
       {'name': 'User'},
@@ -312,6 +501,8 @@ void main() {
     await tester.pumpAndSettle();
     final fields = find.byType(EditableText);
     expect(fields, findsNWidgets(3));
+    expect(tester.widget<EditableText>(fields.at(1)).enableIMEPersonalizedLearning, false);
+    expect(tester.widget<EditableText>(fields.first).enableIMEPersonalizedLearning, true);
     expect(tester.getTopLeft(find.byType(TextFormField).first).dx, 7);
     expect(tester.widget<EditableText>(fields.first).style.fontSize, 18);
     final field = tester.widget<TextField>(find.byType(TextField).first);

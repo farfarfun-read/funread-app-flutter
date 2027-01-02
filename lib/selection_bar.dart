@@ -1,6 +1,19 @@
 import 'package:flutter/material.dart';
 
 import 'app_labels.dart';
+import 'reader_theme.dart';
+
+Future<bool> confirmSelectionDelete(BuildContext context, Map colors, {String? name}) async {
+  final question = context.label('sure_del', '是否确认删除？');
+  return await readerDialog<bool>(
+    context: context,
+    builder: (dialog) => readerAlert(colors, context.label('draw', '提醒'),
+      Text(name == null ? question : '$question\n$name'), [
+        TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(context.label('no', '否'))),
+        TextButton(onPressed: () => Navigator.pop(dialog, true), child: Text(context.label('yes', '是'))),
+      ]),
+  ) == true;
+}
 
 String selectionCount(BuildContext context, int count, int total) {
   final format = count > 0 && count == total
@@ -9,14 +22,50 @@ String selectionCount(BuildContext context, int count, int total) {
   return format.replaceAll(r'%1$d', '$count').replaceAll(r'%2$d', '$total');
 }
 
+// Match the management screens' Android PopupMenu, keeping extra Flutter actions discoverable.
+Widget managementMenuButton<T extends Object>({
+  required String tooltip, required Color text, required Map<T, String> menu,
+  required ValueChanged<T> onSelected, int? moreFrom, bool enabled = true, Color? disabled,
+}) => Builder(builder: (button) {
+  Future<void> open({bool more = false}) async {
+    final box = button.findRenderObject() as RenderBox;
+    final end = moreFrom ?? menu.length;
+    final entries = more ? menu.entries.skip(end) : menu.entries.take(end);
+    var next = false;
+    final item = await readerToolbarMenu<T>(
+      context: button, rowHeight: box.size.height,
+      anchor: box.localToGlobal(Offset(0, box.size.height)),
+      items: [
+        for (final entry in entries) readerMenuOption(text, entry.key, entry.value),
+        if (!more && end < menu.length) PopupMenuItem<T>(
+          onTap: () => next = true,
+          child: Row(children: [
+            Expanded(child: Text(button.label('more_menu', '更多'), style: TextStyle(color: text))),
+            Icon(Icons.arrow_right, color: text),
+          ]),
+        ),
+      ],
+    );
+    if (!button.mounted) return;
+    if (next) return open(more: true);
+    if (item != null) onSelected(item);
+  }
+  return IconButton(
+    tooltip: tooltip, padding: const EdgeInsets.all(6),
+    icon: Icon(Icons.more_vert, color: enabled ? text : disabled),
+    onPressed: enabled ? open : null,
+  );
+});
+
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key, required this.config, required this.selection,
-    required this.mainLabel, required this.menu, required this.send, required this.onMenu});
+    required this.mainLabel, required this.menu, required this.send, required this.onMenu, this.moreFrom});
 
   final Map config;
   final Map selection;
   final String mainLabel;
   final Map<int, String> menu;
+  final int? moreFrom;
   final ValueChanged<String> send;
   final void Function(int item, int revision) onMenu;
 
@@ -47,7 +96,8 @@ class SelectionBar extends StatelessWidget {
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(3),
                 border: Border.all(color: enabled ? accent : disabled)),
               child: Text(key == 'main' ? mainLabel : labels[key], textAlign: TextAlign.center, style: TextStyle(
-                fontSize: 14, height: 1.22, color: enabled ? accent : disabled)),
+                fontSize: 14, height: moreFrom == null ? 1.22 : 20 / 14,
+                letterSpacing: moreFrom == null ? null : 0, color: enabled ? accent : disabled)),
             )));
           }
           final count = MergeSemantics(child: InkWell(onTap: () => send('all'),
@@ -60,7 +110,11 @@ class SelectionBar extends StatelessWidget {
           final buttons = [
             action('inverse', .38),
             action('main', .62),
-            if (local) SizedBox.square(dimension: 36, child: PopupMenuButton<(int, int)>(
+            if (moreFrom != null) SizedBox.square(dimension: 36, child: managementMenuButton<int>(
+              tooltip: labels['more'], text: text, menu: menu, moreFrom: moreFrom,
+              enabled: enabled, disabled: disabled.withAlpha(0x24),
+              onSelected: (item) => onMenu(item, selection['revision'] as int),
+            )) else if (local) SizedBox.square(dimension: 36, child: PopupMenuButton<(int, int)>(
               enabled: enabled, tooltip: labels['more'], padding: EdgeInsets.zero,
               icon: Icon(Icons.more_vert, color: enabled ? text : disabled),
               itemBuilder: (_) => [for (final entry in menu.entries)
