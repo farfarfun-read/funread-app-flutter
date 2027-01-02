@@ -1,4 +1,4 @@
-# FunRead Reader
+# FunReader
 
 趣读独立应用，目标是完整复现 [FunRead Android v1.3.1](https://github.com/farfarfun-read/funread-android/tree/2c7cffdb9b13eb72d2b86d6cf8dc6adfc5c13e2c)。沿用原项目版权声明与 GPL-3.0 许可。
 
@@ -6,7 +6,7 @@
 
 ## 升级提示
 
-Flutter v.0.0.5 会校验原仓库地址。下一个正式版发布后，请从 [funread-reader 发布页](https://github.com/farfarfun-read/funread-reader/releases/latest) 手动下载对应架构的 APK，备份书库后覆盖安装。请保留现有应用和数据。原生 Android 版仍在 [funread-android](https://github.com/farfarfun-read/funread-android/releases/latest) 更新。
+Flutter v.0.0.5 会校验原仓库地址。下一个正式版发布后，请从 [funreader 发布页](https://github.com/farfarfun-read/funreader/releases/latest) 手动下载对应架构的 APK，备份书库后覆盖安装。请保留现有应用和数据。原生 Android 版仍在 [funread-android](https://github.com/farfarfun-read/funread-android/releases/latest) 更新。
 
 ## 获取源码
 
@@ -15,10 +15,10 @@ Flutter v.0.0.5 会校验原仓库地址。下一个正式版发布后，请从 
 ```bash
 git clone https://github.com/farfarfun-read/funread-dev.git
 cd funread-dev
-git submodule update --init -- apps/funread-app-core apps/funread-app-engine apps/funread-reader
+git submodule update --init -- apps/funreader-core apps/funreader-engine apps/funreader
 ```
 
-Flutter 的 `api.rev` 固定 [嵌入式 Rust API](https://github.com/farfarfun-read/funread-app-engine)，API 的 `core.rev` 固定 [Rust 核心库](https://github.com/farfarfun-read/funread-app-core)。应用只通过 API 访问书库和技术核心。各仓更新后，由集成仓记录对应的提交。
+Flutter 的 `api.rev` 固定 [嵌入式 Rust API](https://github.com/farfarfun-read/funreader-engine)，API 的 `core.rev` 固定 [Rust 核心库](https://github.com/farfarfun-read/funreader-core)。应用只通过 API 访问书库和技术核心。各仓更新后，由集成仓记录对应的提交。
 
 ## 当前进度
 
@@ -26,7 +26,7 @@ Flutter 的 `api.rev` 固定 [嵌入式 Rust API](https://github.com/farfarfun-r
 
 [独立客户端入口对照](docs/pages.md)覆盖原版 45 个入口。[原版对照清单](docs/parity.md)保留旧宿主的验证证据，独立版本的各项行为仍需单独验收。
 
-在「订阅 → 更多选项 → 新建视频源」填写列表地址、列表规则、标题和链接，按需添加简介和封面。链接能直接播放时，留空「播放」中的规则。如果链接指向详情页，填写提取播放地址的规则，例如 `video@src`、`source@src` 或 `$.data.url`。无需写播放器页面。也可通过「网络导入」添加[公开短片示例](https://raw.githubusercontent.com/farfarfun-read/funread-reader/master/docs/video-source.json)。导出的 JSON 在 `ruleContent` 开头保留 `@video:` 标记，仅 Flutter 版识别。
+在「订阅 → 更多选项 → 新建视频源」填写列表地址、列表规则、标题和链接，按需添加简介和封面。链接能直接播放时，留空「播放」中的规则。如果链接指向详情页，填写提取播放地址的规则，例如 `video@src`、`source@src` 或 `$.data.url`。无需写播放器页面。也可通过「网络导入」添加[公开短片示例](https://raw.githubusercontent.com/farfarfun-read/funreader/master/docs/video-source.json)。导出的 JSON 在 `ruleContent` 开头保留 `@video:` 标记，仅 Flutter 版识别。
 
 视频详情页支持暂停、拖动和全屏。完整接收且允许缓存的公开文件最多保留 24 小时，总量上限 512 MiB，可在详情单独删除或通过设置清理。HLS、DASH 仅在线播放。重播时列表、详情页和临时播放地址可能仍需联网。
 
@@ -40,7 +40,7 @@ Android 包与浏览器对照共用一份 Flutter Web 产物。CanvasKit、中�
 
 ## Android 打包与验证
 
-编译、打包和测试在 [GitHub Actions](https://github.com/farfarfun-read/funread-reader/actions/workflows/verify.yml) 进行。Core 和 API 各自运行 Rust 格式、Clippy 和单元测试。Flutter 的 Verify 负责界面、真实 API、浏览器对照和 Android 验证。
+编译、打包和测试在 [GitHub Actions](https://github.com/farfarfun-read/funreader/actions/workflows/verify.yml) 进行。Core 和 API 各自运行 Rust 格式、Clippy 和单元测试。Flutter 的 Verify 负责界面、真实 API、浏览器对照和 Android 验证。
 
 | 场景 | APK 产物 | 设备验证 |
 | --- | --- | --- |

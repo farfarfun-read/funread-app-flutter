@@ -158,8 +158,8 @@ jobs:
         run: |
           revision=$(cat api.rev)
           [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
-          git clone --depth=1 --revision="$revision" https://github.com/farfarfun-read/funread-app-engine.git ../funread-app-engine
-          bash ../funread-app-engine/scripts/checkout-core.sh
+          git clone --depth=1 --revision="$revision" https://github.com/farfarfun-read/funreader-engine.git ../funreader-engine
+          bash ../funreader-engine/scripts/checkout-core.sh
       - &rust-dependencies
         id: cargo
         name: Restore Cargo dependencies for Flutter hooks

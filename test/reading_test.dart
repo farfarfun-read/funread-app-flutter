@@ -25,7 +25,7 @@ Future<void> _waitFor(WidgetTester tester, Finder target) async {
 
 Future<Library> _library(WidgetTester tester, [String? path]) async {
   if (path == null) {
-    final folder = (await tester.runAsync(() => Directory.systemTemp.createTemp('funread-reader-')))!;
+    final folder = (await tester.runAsync(() => Directory.systemTemp.createTemp('funreader-')))!;
     addTearDown(() => folder.delete(recursive: true));
     path = folder.path;
   }

@@ -1,7 +1,7 @@
 [
   {
     "sourceName": "趣读 · 公开短片",
-    "sourceUrl": "https://raw.githubusercontent.com/farfarfun-read/funread-reader/master/docs/video-catalog.json",
+    "sourceUrl": "https://raw.githubusercontent.com/farfarfun-read/funreader/master/docs/video-catalog.json",
     "sourceGroup": "视频实测",
     "enabled": true,
     "enableJs": false,

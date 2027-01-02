@@ -11,4 +11,4 @@
 
 32 位 ARM 设备请选择 `funread-armeabi-v7a.apk`，x86_64 设备请选择 `funread-x86_64.apk`。校验值见 `SHA256SUMS.txt`。本版与原版趣读共存，书库各自独立。迁移前请保留原有书籍文件和备份。
 
-[在线阅读回放](https://github.com/farfarfun-read/funread-reader/actions/runs/52778024637)使用测试书源，覆盖每段八个转义空格、离线重开旧缓存和夜间第二页。尚未逐站验证所有书源，部分页面和操作与原版仍有差异。
+[在线阅读回放](https://github.com/farfarfun-read/funreader/actions/runs/52778024637)使用测试书源，覆盖每段八个转义空格、离线重开旧缓存和夜间第二页。尚未逐站验证所有书源，部分页面和操作与原版仍有差异。
